@@ -23,3 +23,4 @@ dist-ssr
 *.sw?
 practice-data/
 __pycache__/
+server/include_isl/*.pth

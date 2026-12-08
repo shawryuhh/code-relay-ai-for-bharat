@@ -5,6 +5,8 @@ import {
   HandLandmarker,
 } from '@mediapipe/tasks-vision';
 
+import { LocalSignInput } from './LocalSignInput';
+
 import type { Translations } from '../data/translations';
 import type { Locale, SignCameraAdapter } from '../types/communication';
 
@@ -21,6 +23,7 @@ interface CameraSignDemoProps {
   locale: Locale;
   t: Translations;
   cameraAdapter: SignCameraAdapter;
+  onPickWord: (word: string) => void;
   onContinueWithText: () => void;
   onContinueWithPrompts: () => void;
   onBack: () => void;
@@ -30,6 +33,7 @@ export function CameraSignDemo({
   locale,
   t,
   cameraAdapter,
+  onPickWord,
   onContinueWithText,
   onContinueWithPrompts,
   onBack,
@@ -407,11 +411,14 @@ export function CameraSignDemo({
           </p>
         )}
 
-        <p>
+        {import.meta.env.VITE_INCLUDE_LOCAL === 'true' ? (
+          <LocalSignInput key={String(cameraActive)} stream={streamRef.current} locale={locale}
+            onPick={onPickWord} onType={onContinueWithText} onPrompts={onContinueWithPrompts} />
+        ) : <p>
           {locale === 'hi'
             ? 'यह हाथ ट्रैकिंग का प्रयोग है। अभी साइन पहचान चालू नहीं है।'
             : 'This is a hand-tracking experiment. Sign recognition is not active yet.'}
-        </p>
+        </p>}
 
         {/* Existing simulated recognition flow. */}
         <div className="action-row">

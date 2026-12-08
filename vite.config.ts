@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      '/include-local': { target: 'http://127.0.0.1:8791', changeOrigin: true },
       '/api': {
         target: relayTarget,
         changeOrigin: true,
@@ -15,6 +16,7 @@ export default defineConfig({
   },
   preview: {
     proxy: {
+      '/include-local': { target: 'http://127.0.0.1:8791', changeOrigin: true },
       '/api': {
         target: relayTarget,
         changeOrigin: true,

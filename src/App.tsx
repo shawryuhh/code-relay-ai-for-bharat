@@ -432,7 +432,7 @@ export function App({
                 );
               }}
               onBack={() => {
-                if (draft.source === 'typed') {
+                if (draft.source === 'typed' || draft.source === 'camera-draft') {
                   setTypedText(draft.text);
                   setComposeMode('type');
                   setStep('compose');
@@ -473,6 +473,13 @@ export function App({
               locale={locale}
               t={t}
               cameraAdapter={cameraAdapter}
+              onPickWord={(word) => {
+                isSendingRef.current = false;
+                setIsSending(false);
+                setHasSendError(false);
+                setDraft({ text: word, source: 'camera-draft', clientMessageId: createClientMessageId('visitor') });
+                setStep('review');
+              }}
               onContinueWithText={() => {
                 setComposeMode('type');
                 setStep('compose');
