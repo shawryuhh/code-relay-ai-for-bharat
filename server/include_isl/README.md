@@ -140,6 +140,22 @@ Verify both proxied backends through the frontend:
 
 To disable the experimental INCLUDE UI and restore the standard camera demo, unset `VITE_INCLUDE_LOCAL` (or set it to `false`) and rebuild.
 
+### Optional Windows Helper Script (`scripts/start-demo.ps1`)
+For Windows demos, a safe non-destructive helper script checks prerequisites, port availability, Python 3.12 imports, and the official checkpoint SHA-256 without installing system software or terminating unrelated processes:
+
+```powershell
+# Verify prerequisites only (no servers started)
+.\scripts\start-demo.ps1 -CheckOnly
+
+# Core mode (no Python or checkpoint required)
+.\scripts\start-demo.ps1
+
+# Combined mode with experimental local INCLUDE recognition
+.\scripts\start-demo.ps1 -EnableInclude `
+  -PythonExe .\.venv-include\Scripts\python.exe `
+  -CheckpointPath C:\path\to\augs_transformer.pth
+```
+
 ---
 
 ## 5. Configuration Reference
