@@ -69,9 +69,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+        self.wfile.flush()
+
+    def _drain_body(self, size: int) -> None:
+        """Discard a bounded request body so early error responses do not reset the socket on Windows."""
+        remaining = min(max(0, size), MAX_BYTES)
+        try:
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 64 * 1024))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+        except OSError:
+            pass
 
     def _read_exact_body(self, size: int) -> bytes:
         chunks = []
@@ -148,17 +162,22 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
 
-        # Bound queued requests before reading large payloads or blocking workers
+        # Bound queued requests before storing payloads or blocking workers
         with self.server.state_lock:
             if self.server.active_inferences + self.server.queued_inferences >= MAX_CONCURRENT + MAX_QUEUE:
-                return self.reply(
-                    503,
-                    {
-                        "error": "Recognition service is busy. Please wait a moment and try again.",
-                        "code": "service_busy",
-                    },
-                )
-            self.server.queued_inferences += 1
+                busy = True
+            else:
+                busy = False
+                self.server.queued_inferences += 1
+        if busy:
+            self._drain_body(size)
+            return self.reply(
+                503,
+                {
+                    "error": "Recognition service is busy. Please wait a moment and try again.",
+                    "code": "service_busy",
+                },
+            )
 
         acquired = False
         try:
