@@ -22,5 +22,8 @@ dist-ssr
 *.sln
 *.sw?
 practice-data/
+practice-model.json
 __pycache__/
+.venv*/
+*.pth
 server/include_isl/*.pth

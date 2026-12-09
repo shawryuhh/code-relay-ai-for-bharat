@@ -23,7 +23,13 @@ const sessions = new Map();
 let sequence = 0;
 
 function normalizeSessionId(raw) {
-  return decodeURIComponent(raw || '')
+  let decoded = '';
+  try {
+    decoded = decodeURIComponent(raw || '');
+  } catch {
+    return '';
+  }
+  return decoded
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '')
@@ -103,7 +109,18 @@ function readJsonBody(req) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((err) => {
+    console.error('[relay] Unexpected request error:', err);
+    if (!res.headersSent) {
+      sendJson(res, 500, { error: 'Internal relay error' });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  });
+});
+
+async function handleRequest(req, res) {
   const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
   const pathname = url.pathname;
 
@@ -297,7 +314,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   sendJson(res, 405, { error: 'Method not allowed' });
-});
+}
 
 server.listen(PORT, HOST, () => {
   console.log(`Project Unheard live relay listening on http://${HOST}:${PORT}`);

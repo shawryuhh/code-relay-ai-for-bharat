@@ -72,7 +72,10 @@ export function CameraSignDemo({
 
     return () => {
       requestIdRef.current += 1;
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current?.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
       streamRef.current = null;
     };
   }, []);
@@ -245,6 +248,26 @@ export function CameraSignDemo({
         return;
       }
 
+      // Stop any previous stream defensively before attaching the new one.
+      streamRef.current?.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
+
+      const handleTrackEnded = () => {
+        if (streamRef.current !== stream) return;
+        streamRef.current = null;
+        if (videoRef.current) {
+          videoRef.current.srcObject = null;
+        }
+        setCameraStream(null);
+        setCameraActive(false);
+        setTrackingStatus('idle');
+      };
+      stream.getVideoTracks().forEach((track) => {
+        track.onended = handleTrackEnded;
+      });
+
       streamRef.current = stream;
       videoRef.current.srcObject = stream;
       setCameraStream(stream);
@@ -269,7 +292,10 @@ export function CameraSignDemo({
   const stopCamera = () => {
     requestIdRef.current += 1;
 
-    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current?.getTracks().forEach((track) => {
+      track.onended = null;
+      track.stop();
+    });
     streamRef.current = null;
 
     if (videoRef.current) {
