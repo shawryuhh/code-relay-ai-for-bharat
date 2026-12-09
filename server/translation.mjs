@@ -59,13 +59,14 @@ const PHRASEBOOK = [
   { en: 'Take your time—no rush at all. Message me whenever you’re ready.', hi: 'आराम से समय लीजिए—कोई जल्दी नहीं है। जब तैयार हों, संदेश भेजें।' },
 
   // Common worker replies for the private-conversation demo
-  { en: 'Would you like me to arrange a private conversation?', hi: 'क्या आप चाहेंगी कि मैं आपके साथ निजी बातचीत की व्यवस्था करूँ?' },
+  // Note: Hindi wording below still requires fluent human review before clinical/live use.
+  { en: 'Would you like me to arrange a private conversation?', hi: 'क्या मैं आपके लिए निजी बातचीत की व्यवस्था करूँ?' },
   { en: 'Yes, please come with me to a private room.', hi: 'जी हाँ, कृपया मेरे साथ निजी कमरे में चलिए।' },
   { en: 'Your companion will wait outside.', hi: 'आपके साथ आए व्यक्ति बाहर इंतज़ार करेंगे।' },
   { en: 'Are you safe right now?', hi: 'क्या आप अभी सुरक्षित हैं?' },
   { en: 'I am calling an interpreter for you.', hi: 'मैं आपके लिए दुभाषिया बुला रहा/रही हूँ।' },
   { en: 'Please wait here, I will be right back.', hi: 'कृपया यहीं रुकिए, मैं अभी वापस आता/आती हूँ।' },
-  { en: 'Can you tell me more?', hi: 'क्या आप मुझे और बता सकती हैं?' },
+  { en: 'Can you tell me more?', hi: 'क्या आप मुझे इसके बारे में और जानकारी दे सकते/सकती हैं?' },
   { en: 'Yes, please.', hi: 'हाँ, कृपया।' },
   { en: 'Yes.', hi: 'हाँ।' },
   { en: 'No.', hi: 'नहीं।' },
