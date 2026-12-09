@@ -163,6 +163,7 @@ export function LandmarkPractice() {
   const [modelState, setModelState] = useState<ModelState>('empty');
   const [modelStatus, setModelStatus] = useState('No practice model loaded.');
   const [prediction, setPrediction] = useState<Prediction | null>(null);
+  const [predictionError, setPredictionError] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = 'en';
@@ -346,12 +347,26 @@ export function LandmarkPractice() {
                   recordingStartRef.current = null;
                   recordingFramesRef.current = [];
 
+                  const detectedHandFrames = finished.frames.filter(
+                    (frame) => frame.hands.length > 0,
+                  ).length;
+
                   setLatestRecording(finished);
+                  setPrediction(null);
+                  setPredictionError(null);
                   setRecording(false);
-                  setStatus(
-                    `Recording complete: ${finished.frames.length} frames. You can now predict or download it.`,
-                  );
-                  setStatusTone('ready');
+
+                  if (detectedHandFrames === 0) {
+                    setStatus(
+                      'No hand detected. Keep your hand inside the camera frame and record again.',
+                    );
+                    setStatusTone('error');
+                  } else {
+                    setStatus(
+                      `Recording complete: ${finished.frames.length} frames. You can now predict or download it.`,
+                    );
+                    setStatusTone('ready');
+                  }
                 }
               }
             } catch (error) {
@@ -409,6 +424,7 @@ export function LandmarkPractice() {
 
     setLatestRecording(null);
     setPrediction(null);
+    setPredictionError(null);
     setRecording(true);
     setStatus('Recording for 3 seconds. Show your practice hand shape now!');
     setStatusTone('recording');
@@ -437,6 +453,7 @@ export function LandmarkPractice() {
   const loadModel = async (file: File | undefined) => {
     setModel(null);
     setPrediction(null);
+    setPredictionError(null);
 
     if (!file) {
       setSelectedModelName('');
@@ -466,15 +483,29 @@ export function LandmarkPractice() {
     }
   };
 
+  const framesWithHand = latestRecording
+    ? latestRecording.frames.filter((frame) => frame.hands.length > 0).length
+    : 0;
+  const hasDetectedHand = framesWithHand > 0;
+  const noHandMessage =
+    latestRecording && !hasDetectedHand
+      ? 'No hand detected. Keep your hand inside the camera frame and record again.'
+      : null;
+  const resultsAlertMessage = noHandMessage ?? predictionError;
+
   const predictRecording = () => {
     setPrediction(null);
+    setPredictionError(null);
 
-    if (!model || !latestRecording) return;
+    if (!model || !latestRecording || !hasDetectedHand) return;
 
     const result = recordingToFeatures(latestRecording);
 
     if (!result) {
-      setStatus('No usable hand landmarks were found. Please record again.');
+      const message =
+        'No usable hand landmarks were found. Please record again.';
+      setPredictionError(message);
+      setStatus(message);
       setStatusTone('error');
       return;
     }
@@ -496,10 +527,6 @@ export function LandmarkPractice() {
       usableFrames: result.usableFrames,
     });
   };
-
-  const framesWithHand = latestRecording
-    ? latestRecording.frames.filter((frame) => frame.hands.length > 0).length
-    : 0;
 
   return (
     <div className="app-shell">
@@ -875,7 +902,9 @@ export function LandmarkPractice() {
                         </strong>
                       </div>
 
-                      <div className="practice-metric-card practice-metric-card--mint">
+                      <div
+                        className={`practice-metric-card ${hasDetectedHand ? 'practice-metric-card--mint' : ''}`}
+                      >
                         <span className="practice-metric-label">
                           Frames with at least one detected hand
                         </span>
@@ -891,7 +920,7 @@ export function LandmarkPractice() {
                           type="button"
                           className="btn btn-primary"
                           onClick={predictRecording}
-                          disabled={!model}
+                          disabled={!model || !hasDetectedHand}
                         >
                           <SparkleIcon className="icon" />
                           <span>Predict hand shape</span>
@@ -916,6 +945,16 @@ export function LandmarkPractice() {
                         <span>Download recording</span>
                       </button>
                     </div>
+
+                    {resultsAlertMessage && (
+                      <div
+                        role="alert"
+                        className="practice-status-bar practice-status-bar--error fade-in"
+                      >
+                        <AlertIcon className="icon icon-sm practice-status-icon" />
+                        <span>{resultsAlertMessage}</span>
+                      </div>
+                    )}
 
                     {prediction && (
                       <div
