@@ -14,7 +14,7 @@ MAX_SECONDS = MAX_FRAMES / TARGET_FPS
 LABELS = {index: word for word, index in json.loads(Path(__file__).with_name("labels.json").read_text()).items()}
 
 
-def sample_frames(path):
+def sample_frames(path, stats):
     """Select the nearest decoded frame at each 25 Hz instant."""
     cap = cv2.VideoCapture(str(path))
     count = 0
@@ -27,6 +27,7 @@ def sample_frames(path):
             ok, frame = cap.read()
             if not ok:
                 break
+            stats['captured_frames'] += 1
             if frame.shape[0] * frame.shape[1] > 1920 * 1080:
                 raise ValueError("Video resolution exceeds 1080p")
             timestamp = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
@@ -50,6 +51,7 @@ def sample_frames(path):
             raise ValueError("Video could not be decoded")
         last_interval = np.median(intervals) if intervals else 1 / TARGET_FPS
         duration = previous_time - first_time + last_interval
+        stats['duration_seconds'] = float(duration)
         if duration > MAX_SECONDS + 1e-6:
             raise ValueError("Record one sign within 6.76 seconds")
         for _ in range(count, min(MAX_FRAMES, math.ceil(duration * TARGET_FPS - 1e-8))):
@@ -67,8 +69,9 @@ def points(result, width):
 def recognize(path, weights):
     rows = []
     seen_pose = seen_hands = 0
+    stats = {'captured_frames': 0, 'duration_seconds': 0.0}
     with mp.solutions.hands.Hands() as hands, mp.solutions.pose.Pose() as pose:
-        for frame in sample_frames(path):
+        for frame in sample_frames(path, stats):
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             tracked_hands = hands.process(rgb).multi_hand_landmarks or []
             body = points(pose.process(rgb).pose_landmarks, 25)
@@ -79,8 +82,9 @@ def recognize(path, weights):
             seen_pose += int(np.isfinite(body).all())
             seen_hands += int(bool(tracked_hands))
             rows.append(np.concatenate((body, first, second)))
+    stats.update({'model_frames': len(rows), 'pose_frames': seen_pose, 'hand_frames': seen_hands})
     if not seen_pose or not seen_hands:
-        return {"status": "insufficient-tracking", "candidates": []}
+        return {"status": "insufficient-tracking", "candidates": [], "diagnostics": stats}
     data = np.stack(rows)
     columns = data.reshape(len(rows), -1)
     for col in columns.T:
@@ -90,6 +94,7 @@ def recognize(path, weights):
     probabilities = predict(np.pad(columns, ((0, MAX_FRAMES - len(rows)), (0, 0))), weights)
     return {
         "status": "suggestions",
+        "diagnostics": stats,
         "candidates": [{"label": LABELS[i], "score": float(probabilities[i])}
                        for i in np.argsort(probabilities)[-3:][::-1]],
     }

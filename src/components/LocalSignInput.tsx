@@ -10,11 +10,13 @@ interface Props {
 }
 
 interface Candidate { label: string; score: number }
+interface Diagnostics { duration_seconds: number; captured_frames: number; model_frames: number; pose_frames: number; hand_frames: number }
 
 export function LocalSignInput({ stream, locale, onPick, onType, onPrompts }: Props) {
   const hi = locale === 'hi';
   const [phase, setPhase] = useState<'idle' | 'recording' | 'busy' | 'done' | 'error'>('idle');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const pending = useRef<AbortController | null>(null);
@@ -34,6 +36,7 @@ export function LocalSignInput({ stream, locale, onPick, onType, onPrompts }: Pr
     const controller = new AbortController();
     pending.current = controller;
     setCandidates([]);
+    setDiagnostics(null);
     setPhase('busy');
     try {
       const response = await fetch('/include-local/recognize', {
@@ -45,6 +48,7 @@ export function LocalSignInput({ stream, locale, onPick, onType, onPrompts }: Pr
       if (!Array.isArray(result.candidates)) throw new Error();
       if (!controller.signal.aborted) {
         setCandidates(result.candidates);
+        setDiagnostics(result.diagnostics ?? null);
         setPhase('done');
       }
     } catch {
@@ -110,6 +114,7 @@ export function LocalSignInput({ stream, locale, onPick, onType, onPrompts }: Pr
         (hi ? 'सही शब्द हो तो संपादन के लिए चुनें।' : 'If a word matches your meaning, select it to edit.')
         : (hi ? 'हाथ या शरीर स्पष्ट नहीं दिखे।' : 'The model could not track hands and body in this clip.'))}
     </div>
+    {diagnostics && <p role="status">{hi ? 'रिकॉर्डिंग' : 'Recording'}: {diagnostics.duration_seconds.toFixed(2)} s; {hi ? 'कैप्चर फ्रेम' : 'captured frames'}: {diagnostics.captured_frames}; {hi ? 'मॉडल फ्रेम' : 'model frames'}: {diagnostics.model_frames}; {hi ? 'शरीर' : 'body'}: {diagnostics.pose_frames}/{diagnostics.model_frames}; {hi ? 'कम से कम एक हाथ' : 'at least one hand'}: {diagnostics.hand_frames}/{diagnostics.model_frames}.</p>}
     <div className="action-row">{candidates.map(({ label }) =>
       <button type="button" key={label} className="btn btn-lavender" onClick={() => onPick(label)}>{label}</button>)}</div>
     <div className="action-row">
