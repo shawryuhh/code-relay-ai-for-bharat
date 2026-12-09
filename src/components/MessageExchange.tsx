@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Translations } from '../data/translations';
-import type { ConversationMessage } from '../types/communication';
+import type { ConversationMessage, Locale } from '../types/communication';
 import {
   AlertIcon,
   CameraIcon,
@@ -13,6 +13,7 @@ import {
 
 interface MessageExchangeProps {
   t: Translations;
+  locale: Locale;
   messages: ConversationMessage[];
   pendingReplyCount: number;
   onReviewAgain: (message: ConversationMessage) => void;
@@ -29,6 +30,7 @@ interface MessageExchangeProps {
  */
 export function MessageExchange({
   t,
+  locale,
   messages,
   pendingReplyCount,
   onReviewAgain,
@@ -126,14 +128,78 @@ export function MessageExchange({
                         </span>
                       )}
 
-                      <p className="message-text">{msg.text}</p>
+                      {(() => {
+                        const tr = msg.translation;
+                        // Worker reply translated into the visitor's current language
+                        if (
+                          !isVisitor &&
+                          tr?.text &&
+                          (tr.status === 'phrasebook' || tr.status === 'machine') &&
+                          tr.targetLocale === locale
+                        ) {
+                          return (
+                            <>
+                              <p className="message-text" lang={tr.targetLocale}>
+                                {tr.text}
+                              </p>
+                              <span
+                                className={`translation-tag ${tr.status === 'machine' ? 'translation-tag--machine' : ''}`}
+                              >
+                                {tr.status === 'machine'
+                                  ? t.exchange.machineTranslatedTag
+                                  : t.exchange.translatedTag}
+                              </span>
+                              <p className="message-original" lang={msg.locale}>
+                                <span className="message-original-label">
+                                  {t.exchange.originalLabel}:
+                                </span>{' '}
+                                {msg.text}
+                              </p>
+                            </>
+                          );
+                        }
+                        return (
+                          <p className="message-text" lang={msg.locale}>
+                            {msg.text}
+                          </p>
+                        );
+                      })()}
                     </div>
+
+                    {!isVisitor &&
+                      msg.translation?.status === 'failed' &&
+                      msg.locale !== locale && (
+                        <div className="translation-failed-note" role="status">
+                          <AlertIcon className="icon icon-sm" />
+                          <span>{t.exchange.translationFailed}</span>
+                        </div>
+                      )}
 
                     {isReceived && (
                       <span className="receipt-confirmed-tag">
                         {t.exchange.receivedAtDeskLabel}
                       </span>
                     )}
+
+                    {/* Translation status of the visitor's own message, separate from delivery */}
+                    {isVisitor && msg.translation?.status === 'failed' && (
+                      <div className="translation-failed-note" role="status">
+                        <AlertIcon className="icon icon-sm" />
+                        <span>{t.exchange.outgoingTranslationFailed}</span>
+                      </div>
+                    )}
+
+                    {isVisitor &&
+                      (msg.translation?.status === 'phrasebook' ||
+                        msg.translation?.status === 'machine') && (
+                        <span
+                          className={`translation-tag translation-tag--outgoing ${msg.translation.status === 'machine' ? 'translation-tag--machine' : ''}`}
+                        >
+                          {msg.translation.status === 'machine'
+                            ? t.exchange.outgoingMachineTag
+                            : t.exchange.outgoingTranslatedTag}
+                        </span>
+                      )}
 
                     {isWaiting && (
                       <span className="message-status-inline">

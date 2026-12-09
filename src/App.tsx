@@ -9,6 +9,7 @@ import { TRANSLATIONS } from './data/translations';
 import {
   createClientMessageId,
   normalizeSessionId,
+  setLiveVisitorLocale,
 } from './services/liveRelayService';
 import { mockRelayService } from './services/mockRelayService';
 import { mockSignCameraService } from './services/mockSignCameraService';
@@ -110,6 +111,14 @@ export function App({
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  // Keep the relay informed of the visitor's reading language for reply translation
+  useEffect(() => {
+    if (!liveSessionId) return;
+    setLiveVisitorLocale(liveSessionId, locale).catch(() => {
+      // Non-critical: the relay falls back to the language of the last visitor message
+    });
+  }, [liveSessionId, locale]);
 
   // Subscribe to live session events when connected to the local relay backend
   useEffect(() => {
@@ -450,6 +459,7 @@ export function App({
           {step === 'exchange' && (
             <MessageExchange
               t={t}
+              locale={locale}
               messages={messages}
               pendingReplyCount={pendingReplyIds.length}
               onReviewAgain={handleReviewAgain}

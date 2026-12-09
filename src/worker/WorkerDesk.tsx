@@ -7,7 +7,10 @@ import {
   postLiveSessionMessage,
   subscribeToLiveSession,
 } from '../services/liveRelayService';
-import type { ConversationMessage } from '../types/communication';
+import type {
+  ConversationMessage,
+  Locale,
+} from '../types/communication';
 import {
   createInitialWorkerThread,
   createWorkerReplyMessage,
@@ -19,6 +22,69 @@ interface WorkerDeskProps {
   /** Optional hook so backend relay / translation can be connected later. */
   initialMessages?: ConversationMessage[];
   onReplySent?: (message: ConversationMessage) => void;
+}
+
+const LANGUAGE_NAMES: Record<Locale, string> = {
+  en: 'English',
+  hi: 'Hindi',
+};
+
+/** Visitor message as the worker reads it: English first, original kept visible. */
+function VisitorMessageBody({ msg }: { msg: ConversationMessage }) {
+  const tr = msg.translation;
+  const fromLanguage = LANGUAGE_NAMES[msg.locale] ?? msg.locale;
+
+  if (tr?.text && (tr.status === 'phrasebook' || tr.status === 'machine')) {
+    return (
+      <>
+        <p className="message-text" lang={tr.targetLocale}>
+          {tr.text}
+        </p>
+        <span
+          className={`translation-tag ${tr.status === 'machine' ? 'translation-tag--machine' : ''}`}
+        >
+          {tr.status === 'machine'
+            ? `Automatic translation from ${fromLanguage} · may not be exact. Confirm important details.`
+            : `Translated from ${fromLanguage} · phrasebook`}
+        </span>
+        <p className="message-original" lang={msg.locale}>
+          <span className="message-original-label">
+            Original ({fromLanguage}):
+          </span>{' '}
+          {msg.text}
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <p className="message-text" lang={msg.locale}>
+      {msg.text}
+    </p>
+  );
+}
+
+/** Worker's own reply, plus what the visitor will actually see. */
+function WorkerMessageBody({ msg }: { msg: ConversationMessage }) {
+  const tr = msg.translation;
+  const toLanguage = tr ? (LANGUAGE_NAMES[tr.targetLocale] ?? tr.targetLocale) : '';
+
+  return (
+    <>
+      <p className="message-text" lang={msg.locale}>
+        {msg.text}
+      </p>
+      {tr?.text && (tr.status === 'phrasebook' || tr.status === 'machine') && (
+        <p className="message-original" lang={tr.targetLocale}>
+          <span className="message-original-label">
+            Visitor sees ({toLanguage}
+            {tr.status === 'machine' ? ', automatic' : ''}):
+          </span>{' '}
+          {tr.text}
+        </p>
+      )}
+    </>
+  );
 }
 
 function upsertWorkerMessage(
@@ -251,8 +317,26 @@ export function WorkerDesk({
                           <div
                             className={`message-bubble ${isWorker ? 'bubble--visitor' : 'bubble--incoming-visitor'}`}
                           >
-                            <p className="message-text">{msg.text}</p>
+                            {isWorker ? (
+                              <WorkerMessageBody msg={msg} />
+                            ) : (
+                              <VisitorMessageBody msg={msg} />
+                            )}
                           </div>
+
+                          {msg.translation?.status === 'failed' && (
+                            <div
+                              className="translation-failed-note"
+                              role="status"
+                            >
+                              <AlertIcon className="icon icon-sm" />
+                              <span>
+                                {isWorker
+                                  ? `Translation failed. The visitor sees your original ${LANGUAGE_NAMES[msg.locale] ?? msg.locale} text. Keep it short and simple, or request an interpreter.`
+                                  : `Translation unavailable. This is the visitor’s original ${LANGUAGE_NAMES[msg.locale] ?? msg.locale} message. Don’t guess the meaning: request an interpreter or ask the visitor to use a quick message.`}
+                              </span>
+                            </div>
+                          )}
                         </li>
                       );
                     })}

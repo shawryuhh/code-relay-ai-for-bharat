@@ -54,6 +54,13 @@ export interface Translations {
     cameraButton: string;
     clearSessionButton: string;
     emptyState: string;
+    translatedTag: string;
+    machineTranslatedTag: string;
+    originalLabel: string;
+    translationFailed: string;
+    outgoingTranslatedTag: string;
+    outgoingMachineTag: string;
+    outgoingTranslationFailed: string;
   };
   session: {
     liveBadge: (sessionId: string) => string;
@@ -139,6 +146,17 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       cameraButton: 'Sign camera · Demo',
       clearSessionButton: 'Start fresh',
       emptyState: 'No messages yet. Pick a quick message or type one to begin.',
+      translatedTag: 'Translated',
+      machineTranslatedTag:
+        'Automatic translation · may not be exact. Ask if anything is unclear.',
+      originalLabel: 'Original',
+      translationFailed:
+        'Translation isn’t available right now. Showing the original message. You can ask for an interpreter or for a written reply.',
+      outgoingTranslatedTag: 'Translated for the desk',
+      outgoingMachineTag:
+        'Desk sees an automatic translation · may not be exact',
+      outgoingTranslationFailed:
+        'Not translated. The desk received only your original message. If they can’t read it, ask for an interpreter or choose a quick message.',
     },
     session: {
       liveBadge: (sessionId) => `Live · ${sessionId}`,
@@ -222,6 +240,16 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       cameraButton: 'साइन कैमरा · डेमो',
       clearSessionButton: 'नई शुरुआत',
       emptyState: 'अभी कोई संदेश नहीं है। शुरू करने के लिए त्वरित संदेश चुनें या लिखें।',
+      translatedTag: 'अनुवादित',
+      machineTranslatedTag:
+        'स्वचालित अनुवाद · पूरी तरह सही न हो। कुछ स्पष्ट न हो तो पूछें।',
+      originalLabel: 'मूल संदेश',
+      translationFailed:
+        'अभी अनुवाद उपलब्ध नहीं है। मूल संदेश दिखाया गया है। आप दुभाषिए या लिखित उत्तर के लिए कह सकते हैं।',
+      outgoingTranslatedTag: 'डेस्क के लिए अनुवादित',
+      outgoingMachineTag: 'डेस्क को स्वचालित अनुवाद दिखा · पूरी तरह सही न हो',
+      outgoingTranslationFailed:
+        'अनुवाद नहीं हुआ। डेस्क को केवल आपका मूल संदेश मिला। अगर वे इसे न पढ़ सकें, तो दुभाषिए के लिए कहें या त्वरित संदेश चुनें।',
     },
     session: {
       liveBadge: (sessionId) => `लाइव · ${sessionId}`,

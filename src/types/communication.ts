@@ -41,6 +41,24 @@ export interface DraftMessage {
   clientMessageId?: string;
 }
 
+/**
+ * - phrasebook: exact match from the demo phrasebook (server/translation.mjs)
+ * - machine: automatic translation, may be inaccurate
+ * - failed: translation unavailable, only the original text exists
+ * - not-needed: sender and reader use the same language
+ */
+export type TranslationStatus = 'phrasebook' | 'machine' | 'failed' | 'not-needed';
+
+export interface MessageTranslation {
+  status: TranslationStatus;
+  sourceLocale: Locale;
+  targetLocale: Locale;
+  /** Translated text, present when status is phrasebook or machine. */
+  text?: string;
+  provider?: string;
+  error?: string;
+}
+
 export interface ConversationMessage {
   id: string;
   clientMessageId?: string;
@@ -54,7 +72,10 @@ export interface ConversationMessage {
   isSimulated?: boolean;
   /** Tracks per-message waiting/receipt/failure state for outgoing visitor messages. */
   deliveryStatus?: MessageDeliveryStatus;
+  /** Language of `text` (the original, as written by the sender). */
   locale: Locale;
+  /** Added by the live relay. `text` always stays the original. */
+  translation?: MessageTranslation;
 }
 
 export interface SignRecognitionCandidate {

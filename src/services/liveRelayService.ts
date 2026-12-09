@@ -111,6 +111,22 @@ export async function postLiveSessionMessage(
   };
 }
 
+/** Tells the relay which language the visitor reads, so worker replies are translated into it. */
+export async function setLiveVisitorLocale(
+  sessionId: string,
+  locale: Locale,
+): Promise<void> {
+  const encoded = encodeURIComponent(sessionId);
+  const response = await fetch(`/api/sessions/${encoded}/visitor-locale`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ locale }),
+  });
+  if (!response.ok) {
+    throw new Error(`Locale update failed with HTTP ${response.status}`);
+  }
+}
+
 export async function resetLiveSession(sessionId: string): Promise<void> {
   const encoded = encodeURIComponent(sessionId);
   const response = await fetch(`/api/sessions/${encoded}/messages`, {

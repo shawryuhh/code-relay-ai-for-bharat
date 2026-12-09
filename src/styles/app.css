@@ -2000,3 +2000,54 @@ textarea {
     display: none;
   }
 }
+
+/* Translation (feat/translation) */
+.translation-tag {
+  align-self: flex-start;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--mint-700);
+}
+
+.translation-tag--machine {
+  color: var(--amber-800);
+}
+
+.message-original {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px dashed currentColor;
+  font-size: 0.86rem;
+  opacity: 0.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message-original-label {
+  font-weight: 700;
+}
+
+.translation-failed-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--amber-100);
+  border: 1.5px solid var(--amber-300);
+  color: var(--amber-800);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.translation-failed-note .icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.translation-tag--outgoing {
+  align-self: flex-end;
+  padding: 0 4px;
+}
