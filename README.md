@@ -69,3 +69,12 @@ npm run relay:translation-fail   # every translation fails on purpose
 2. Visitor: `/?session=desk-1`, switch to हिन्दी, type `मुझे आपसे अकेले में बात करनी है।`, review, send
 3. Worker: `/worker?session=desk-1` shows "I need to speak with you alone." plus the Hindi original
 4. Worker replies `Would you like me to arrange a private conversation?` and the visitor sees it in Hindi
+
+## Experimental Local INCLUDE ISL Recognition (`VITE_INCLUDE_LOCAL=true`)
+
+An optional, localhost-only isolated-word ISL recognizer (AI4Bharat INCLUDE 263-word Transformer + MediaPipe) is available in [`server/include_isl/`](server/include_isl/README.md).
+
+- **Opt-in feature flag:** Disabled by default. Build or run Vite with `VITE_INCLUDE_LOCAL=true` to enable the consolidated local camera recognition UI.
+- **Privacy & human confirmation:** Video clips are processed strictly on `127.0.0.1` and deleted immediately after inference. Recognized words are shown only as editable draft suggestions and are never sent automatically.
+- **Full setup, checkpoint SHA-256 verification, Windows VC++ prerequisite, configurable ports, limitations, and demo steps:** see [`server/include_isl/README.md`](server/include_isl/README.md).
+
