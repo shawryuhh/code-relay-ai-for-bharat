@@ -198,11 +198,68 @@ def points(result, width):
     return np.array([(p.x, p.y) for p in result.landmark[:width]], dtype=np.float32)
 
 
+def _assign_consistent_hand_slots(pose: np.ndarray, hand1: np.ndarray, hand2: np.ndarray):
+    """Map detected hands into consistent anatomical left/right slots for motion analysis.
+
+    MediaPipe Hands can swap list order across frames (or drop one hand), which would
+    otherwise look like a large synthetic jump between left and right hands on a frozen
+    frame. This alignment is used only by compute_hand_motion; model input is unchanged.
+    """
+    num_frames = pose.shape[0]
+    left_slot = np.full((num_frames, 21, 2), np.nan, dtype=np.float32)
+    right_slot = np.full((num_frames, 21, 2), np.nan, dtype=np.float32)
+
+    for idx in range(num_frames):
+        h1_ok = bool(np.isfinite(hand1[idx]).all())
+        h2_ok = bool(np.isfinite(hand2[idx]).all())
+        if not h1_ok and not h2_ok:
+            continue
+
+        # MediaPipe Pose landmarks: 11/12 shoulders, 15/16 wrists
+        lw = pose[idx, 15] if np.isfinite(pose[idx, 15]).all() else pose[idx, 11]
+        rw = pose[idx, 16] if np.isfinite(pose[idx, 16]).all() else pose[idx, 12]
+        anchors_ok = bool(np.isfinite(lw).all() and np.isfinite(rw).all())
+
+        if h1_ok and h2_ok:
+            w1, w2 = hand1[idx, 0], hand2[idx, 0]
+            if anchors_ok:
+                cost_direct = float(np.linalg.norm(w1 - lw) + np.linalg.norm(w2 - rw))
+                cost_swap = float(np.linalg.norm(w1 - rw) + np.linalg.norm(w2 - lw))
+                if cost_direct <= cost_swap:
+                    left_slot[idx] = hand1[idx]
+                    right_slot[idx] = hand2[idx]
+                else:
+                    left_slot[idx] = hand2[idx]
+                    right_slot[idx] = hand1[idx]
+            else:
+                if w1[0] <= w2[0]:
+                    right_slot[idx] = hand1[idx]
+                    left_slot[idx] = hand2[idx]
+                else:
+                    left_slot[idx] = hand1[idx]
+                    right_slot[idx] = hand2[idx]
+        else:
+            h = hand1[idx] if h1_ok else hand2[idx]
+            w = h[0]
+            if anchors_ok:
+                if float(np.linalg.norm(w - lw)) <= float(np.linalg.norm(w - rw)):
+                    left_slot[idx] = h
+                else:
+                    right_slot[idx] = h
+            else:
+                if w[0] < 0.5:
+                    right_slot[idx] = h
+                else:
+                    left_slot[idx] = h
+
+    return left_slot, right_slot
+
+
 def compute_hand_motion(rows_array: np.ndarray):
     """Measure normalized hand motion across tracked frames.
 
     Computes two complementary signals so small-movement / finger-articulation signs pass
-    while frozen frames and MediaPipe jitter are rejected:
+    while frozen frames and MediaPipe jitter/slot-swaps are rejected:
     - global_motion: max across 21 landmarks of (95th - 5th percentile excursion) / median shoulder width.
     - finger_motion: max across 21 landmarks of wrist-relative (95th - 5th percentile excursion) / hand size.
     """
@@ -221,9 +278,10 @@ def compute_hand_motion(rows_array: np.ndarray):
     else:
         body_scale = 0.25
 
+    left_slot, right_slot = _assign_consistent_hand_slots(pose, hand1, hand2)
     global_excursions = []
     finger_excursions = []
-    for hand in (hand1, hand2):
+    for hand in (left_slot, right_slot):
         valid = np.isfinite(hand).all(axis=(1, 2))
         indices = np.flatnonzero(valid)
         if len(indices) < 2:
