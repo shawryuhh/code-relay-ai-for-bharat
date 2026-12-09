@@ -17,6 +17,7 @@ import {
   CardsIcon,
   KeyboardIcon,
   RefreshIcon,
+  SparkleIcon,
 } from './Icons';
 
 interface CameraSignDemoProps {
@@ -29,6 +30,8 @@ interface CameraSignDemoProps {
   onBack: () => void;
 }
 
+const INCLUDE_LOCAL_ENABLED = import.meta.env.VITE_INCLUDE_LOCAL === 'true';
+
 export function CameraSignDemo({
   locale,
   t,
@@ -38,13 +41,14 @@ export function CameraSignDemo({
   onContinueWithPrompts,
   onBack,
 }: CameraSignDemoProps) {
-  // This controls Shaurya's existing simulated recognition demo.
+  // This controls Shaurya's existing simulated recognition demo (shown when INCLUDE_LOCAL is disabled).
   const [status, setStatus] = useState<'idle' | 'scanning' | 'uncertain'>(
     'idle',
   );
 
   // These states control the real camera preview.
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState('');
 
@@ -243,6 +247,7 @@ export function CameraSignDemo({
 
       streamRef.current = stream;
       videoRef.current.srcObject = stream;
+      setCameraStream(stream);
       setCameraActive(true);
     } catch (error) {
       console.error('Could not open camera:', error);
@@ -271,6 +276,7 @@ export function CameraSignDemo({
       videoRef.current.srcObject = null;
     }
 
+    setCameraStream(null);
     setCameraActive(false);
     setCameraStarting(false);
     setTrackingStatus('idle');
@@ -287,7 +293,7 @@ export function CameraSignDemo({
       className="view-stack fade-in"
       aria-labelledby="camera-demo-heading"
     >
-      <div className="panel">
+      <div className="panel camera-panel-stack">
         <div className="camera-top-row">
           <button
             type="button"
@@ -298,10 +304,21 @@ export function CameraSignDemo({
             <span>{t.camera.backButton}</span>
           </button>
 
-          <span className="demo-chip">
-            <CameraIcon className="icon icon-sm" />
-            <span>{t.camera.demoBadge}</span>
-          </span>
+          {INCLUDE_LOCAL_ENABLED ? (
+            <span className="demo-chip">
+              <SparkleIcon className="icon icon-sm" />
+              <span>
+                {locale === 'hi'
+                  ? 'प्रायोगिक स्थानीय पहचान'
+                  : 'Experimental local ISL'}
+              </span>
+            </span>
+          ) : (
+            <span className="demo-chip">
+              <CameraIcon className="icon icon-sm" />
+              <span>{t.camera.demoBadge}</span>
+            </span>
+          )}
         </div>
 
         <h1
@@ -310,7 +327,11 @@ export function CameraSignDemo({
           tabIndex={-1}
           className="view-title"
         >
-          {t.camera.heading}
+          {INCLUDE_LOCAL_ENABLED
+            ? locale === 'hi'
+              ? 'साइन कैमरा · स्थानीय पहचान'
+              : 'Sign camera · Local recognition'
+            : t.camera.heading}
         </h1>
 
         <div
@@ -366,12 +387,20 @@ export function CameraSignDemo({
           )}
         </div>
 
-        {cameraError && <p role="alert">{cameraError}</p>}
+        {cameraError && (
+          <div
+            role="alert"
+            className="practice-status-bar practice-status-bar--error"
+          >
+            <AlertIcon className="icon icon-sm practice-status-icon" />
+            <span>{cameraError}</span>
+          </div>
+        )}
 
         <div className="action-row">
           <button
             type="button"
-            className="btn btn-lavender btn-grow"
+            className={`btn btn-grow ${cameraActive ? 'btn-secondary' : 'btn-lavender'}`}
             disabled={cameraStarting}
             onClick={cameraActive ? stopCamera : startCamera}
           >
@@ -393,59 +422,82 @@ export function CameraSignDemo({
         </div>
 
         {cameraActive && (
-          <p role={trackingStatus === 'error' ? 'alert' : 'status'}>
-            {trackingStatus === 'loading' &&
-              (locale === 'hi'
-                ? 'हाथ ट्रैकिंग लोड हो रही है…'
-                : 'Loading hand tracking…')}
+          <p
+            className={`practice-status-bar ${
+              trackingStatus === 'ready'
+                ? 'practice-status-bar--ready'
+                : trackingStatus === 'error'
+                  ? 'practice-status-bar--error'
+                  : 'practice-status-bar--loading'
+            }`}
+            role={trackingStatus === 'error' ? 'alert' : 'status'}
+          >
+            {trackingStatus === 'error' && (
+              <AlertIcon className="icon icon-sm practice-status-icon" />
+            )}
+            <span>
+              {trackingStatus === 'loading' &&
+                (locale === 'hi'
+                  ? 'हाथ ट्रैकिंग लोड हो रही है…'
+                  : 'Loading hand tracking…')}
 
-            {trackingStatus === 'ready' &&
-              (locale === 'hi'
-                ? 'हाथ ट्रैकिंग चालू है। अपने हाथ कैमरे के सामने रखें।'
-                : 'Hand tracking is ready. Hold your hands in front of the camera.')}
+              {trackingStatus === 'ready' &&
+                (locale === 'hi'
+                  ? 'हाथ ट्रैकिंग चालू है। अपना ऊपरी शरीर और हाथ कैमरे के सामने रखें।'
+                  : 'Hand tracking is ready. Keep your upper body and hands in front of the camera.')}
 
-            {trackingStatus === 'error' &&
-              (locale === 'hi'
-                ? 'हाथ ट्रैकिंग लोड नहीं हो सकी। इंटरनेट जाँचें और दोबारा कोशिश करें।'
-                : 'Hand tracking could not load. Check your internet connection and try again.')}
+              {trackingStatus === 'error' &&
+                (locale === 'hi'
+                  ? 'हाथ ट्रैकिंग लोड नहीं हो सकी। इंटरनेट जाँचें और दोबारा कोशिश करें।'
+                  : 'Hand tracking could not load. Check your internet connection and try again.')}
+            </span>
           </p>
         )}
 
-        {import.meta.env.VITE_INCLUDE_LOCAL === 'true' ? (
-          <LocalSignInput key={String(cameraActive)} stream={streamRef.current} locale={locale}
-            onPick={onPickWord} onType={onContinueWithText} onPrompts={onContinueWithPrompts} />
-        ) : <p>
-          {locale === 'hi'
-            ? 'यह हाथ ट्रैकिंग का प्रयोग है। अभी साइन पहचान चालू नहीं है।'
-            : 'This is a hand-tracking experiment. Sign recognition is not active yet.'}
-        </p>}
+        {INCLUDE_LOCAL_ENABLED ? (
+          <LocalSignInput
+            stream={cameraStream}
+            locale={locale}
+            onPick={onPickWord}
+            onType={onContinueWithText}
+            onPrompts={onContinueWithPrompts}
+          />
+        ) : (
+          <>
+            <p className="practice-helper-note">
+              {locale === 'hi'
+                ? 'यह हाथ ट्रैकिंग का प्रयोग है। अभी साइन पहचान चालू नहीं है।'
+                : 'This is a hand-tracking experiment. Sign recognition is not active yet.'}
+            </p>
 
-        {/* Existing simulated recognition flow. */}
-        <div className="action-row">
-          <button
-            type="button"
-            className="btn btn-primary btn-grow"
-            disabled={status === 'scanning'}
-            onClick={handleRunDemo}
-          >
-            {status === 'uncertain' ? (
-              <RefreshIcon className="icon" />
-            ) : (
-              <CameraIcon className="icon" />
-            )}
+            {/* Existing simulated recognition flow (only when VITE_INCLUDE_LOCAL is disabled). */}
+            <div className="action-row">
+              <button
+                type="button"
+                className="btn btn-primary btn-grow"
+                disabled={status === 'scanning'}
+                onClick={handleRunDemo}
+              >
+                {status === 'uncertain' ? (
+                  <RefreshIcon className="icon" />
+                ) : (
+                  <CameraIcon className="icon" />
+                )}
 
-            <span>
-              {status === 'scanning'
-                ? t.camera.scanningLabel
-                : status === 'uncertain'
-                  ? t.camera.retryDemoButton
-                  : t.camera.startDemoButton}
-            </span>
-          </button>
-        </div>
+                <span>
+                  {status === 'scanning'
+                    ? t.camera.scanningLabel
+                    : status === 'uncertain'
+                      ? t.camera.retryDemoButton
+                      : t.camera.startDemoButton}
+                </span>
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
-      {status === 'uncertain' && (
+      {!INCLUDE_LOCAL_ENABLED && status === 'uncertain' && (
         <div
           ref={resultRef}
           tabIndex={-1}

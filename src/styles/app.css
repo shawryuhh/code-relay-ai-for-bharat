@@ -2051,3 +2051,76 @@ textarea {
   align-self: flex-end;
   padding: 0 4px;
 }
+
+/* Consolidated local ISL recognition panel inside CameraSignDemo */
+.camera-panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.local-sign-panel {
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ivory-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.local-sign-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.local-sign-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--indigo-700);
+  line-height: 1.5;
+}
+
+.local-sign-actions {
+  align-items: center;
+}
+
+.local-sign-upload {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.local-sign-upload.is-disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.local-sign-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--ivory-canvas);
+  border: 1px solid var(--lavender-300);
+}
+
+.local-sign-candidate-btn {
+  flex: 1 1 110px;
+  text-transform: lowercase;
+}
+
+.local-sign-diagnostics {
+  margin-top: 2px;
+}
+
+.local-sign-fallbacks {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ivory-border);
+}
