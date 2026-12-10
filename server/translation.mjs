@@ -59,14 +59,30 @@ const PHRASEBOOK = [
   { en: 'Take your time—no rush at all. Message me whenever you’re ready.', hi: 'आराम से समय लीजिए—कोई जल्दी नहीं है। जब तैयार हों, संदेश भेजें।' },
 
   // Common worker replies for the private-conversation demo
-  // Note: Hindi wording below still requires fluent human review before clinical/live use.
-  { en: 'Would you like me to arrange a private conversation?', hi: 'क्या मैं आपके लिए निजी बातचीत की व्यवस्था करूँ?' },
+  // Note: Hindi wording below includes Aanya's reviewed demo updates; full phrasebook still awaits final fluent sign-off.
+  { en: 'Of course. Can we talk in a separate room?', hi: 'ज़रूर। क्या हम किसी अलग कमरे में बात करें?' },
+  {
+    en: 'Would you like me to arrange a private conversation?',
+    hi: 'क्या मैं आपके लिए निजी बातचीत की व्यवस्था करूँ?',
+    hiAliases: ['क्या आप चाहेंगी कि मैं आपके साथ निजी बातचीत की व्यवस्था करूँ?'],
+  },
   { en: 'Yes, please come with me to a private room.', hi: 'जी हाँ, कृपया मेरे साथ निजी कमरे में चलिए।' },
-  { en: 'Your companion will wait outside.', hi: 'आपके साथ आए व्यक्ति बाहर इंतज़ार करेंगे।' },
+  {
+    en: 'Your companion will wait outside.',
+    hi: 'आपके साथ जो आए हैं, वे बाहर इंतज़ार करेंगे।',
+    hiAliases: ['आपके साथ आए व्यक्ति बाहर इंतज़ार करेंगे।'],
+  },
   { en: 'Are you safe right now?', hi: 'क्या आप अभी सुरक्षित हैं?' },
   { en: 'I am calling an interpreter for you.', hi: 'मैं आपके लिए दुभाषिया बुला रहा/रही हूँ।' },
   { en: 'Please wait here, I will be right back.', hi: 'कृपया यहीं रुकिए, मैं अभी वापस आता/आती हूँ।' },
-  { en: 'Can you tell me more?', hi: 'क्या आप मुझे इसके बारे में और जानकारी दे सकते/सकती हैं?' },
+  {
+    en: 'Can you tell me more?',
+    hi: 'कृपया इसके बारे में थोड़ा और बताइए।',
+    hiAliases: [
+      'क्या आप मुझे इसके बारे में और जानकारी दे सकते/सकती हैं?',
+      'क्या आप मुझे और बता सकती हैं?',
+    ],
+  },
   { en: 'Yes, please.', hi: 'हाँ, कृपया।' },
   { en: 'Yes.', hi: 'हाँ।' },
   { en: 'No.', hi: 'नहीं।' },
@@ -89,6 +105,9 @@ const phrasebookIndex = { en: new Map(), hi: new Map() };
 for (const entry of PHRASEBOOK) {
   phrasebookIndex.en.set(normalizePhrase(entry.en), entry);
   phrasebookIndex.hi.set(normalizePhrase(entry.hi), entry);
+  for (const alias of entry.hiAliases ?? []) {
+    phrasebookIndex.hi.set(normalizePhrase(alias), entry);
+  }
 }
 
 const DEVANAGARI = /[ऀ-ॿ]/;
