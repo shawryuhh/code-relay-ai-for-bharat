@@ -86,4 +86,9 @@ An optional, localhost-only isolated-word ISL recognizer (AI4Bharat INCLUDE 263-
 - **Random session codes (not full authentication):** Visitor, Worker, and `scripts/start-demo.ps1` generate cryptographically random session codes (`u-xxxx-xxxx-xxxx`, ~60 bits of entropy) with one-click link copying to reduce accidental collisions on a local desk. Random codes do **not** replace user/staff authentication, role-based access control, or HTTPS/TLS in production.
 - **Offline defaults & remaining limits:** Translation defaults to offline phrasebook-only (`TRANSLATION_PROVIDER=none`, zero external calls). Browser font/MediaPipe hand-overlay assets still reference public CDNs (core messaging works without them), and full phrasebook entries outside the reviewed demo lines still await final fluent Hindi sign-off.
 
+## Public Prototype Deployment (Render Free)
+
+To host the core visitor/worker web app and hardened single-origin Node.js relay publicly on Render Free (`$0`, with `VITE_PUBLIC_DEMO=true` and `RELAY_PUBLIC_MODE=1`, keeping real local INCLUDE recognition in the recorded local demo), see [`docs/DEPLOY_RENDER.md`](docs/DEPLOY_RENDER.md) and [`render.yaml`](render.yaml).
+
+
 

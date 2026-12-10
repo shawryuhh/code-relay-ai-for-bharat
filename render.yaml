@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: project-unheard-demo
+    runtime: node
+    plan: free
+    buildCommand: npm ci && VITE_PUBLIC_DEMO=true npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RELAY_HOST
+        value: 0.0.0.0
+      - key: RELAY_SERVE_STATIC
+        value: "1"
+      - key: RELAY_PUBLIC_MODE
+        value: "1"
+      - key: RELAY_TRUST_PROXY
+        value: render
+      - key: TRANSLATION_PROVIDER
+        value: none
+      - key: RELAY_MAX_SESSIONS
+        value: "100"
+      - key: RELAY_MAX_MESSAGES_PER_SESSION
+        value: "100"
+      - key: RELAY_SESSION_IDLE_TTL_MS
+        value: "1800000"
+      - key: RELAY_ENDED_TOMBSTONE_TTL_MS
+        value: "900000"
