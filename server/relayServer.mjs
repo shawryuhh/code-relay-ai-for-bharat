@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
 import {
   WORKER_LOCALE,
@@ -21,7 +22,10 @@ const ENDED_TOMBSTONE_TTL_MS = Math.max(
   1000,
   Number(process.env.RELAY_ENDED_TOMBSTONE_TTL_MS || 15 * 60 * 1000),
 );
-const MAX_ENDED_TOMBSTONES = Math.max(MAX_SESSIONS * 4, 400);
+const MAX_ENDED_TOMBSTONES = Math.max(
+  2,
+  Number(process.env.RELAY_MAX_ENDED_TOMBSTONES || Math.max(MAX_SESSIONS * 4, 400)),
+);
 
 /**
  * In-memory session store (volatile RAM only; nothing written to disk):
@@ -113,7 +117,7 @@ const sweepIntervalMs = Math.min(60_000, Math.max(500, Math.floor(IDLE_TTL_MS / 
 const sweepTimer = setInterval(() => pruneExpiredSessions(), sweepIntervalMs);
 sweepTimer.unref?.();
 
-function getOrCreateSession(sessionId) {
+function openOrJoinSession(sessionId) {
   pruneExpiredSessions();
   if (endedSessions.has(sessionId)) {
     return null;
@@ -129,6 +133,7 @@ function getOrCreateSession(sessionId) {
   const now = Date.now();
   const created = {
     id: sessionId,
+    instanceId: crypto.randomBytes(12).toString('hex'),
     generation: 1,
     createdAt: now,
     lastActivityAt: now,
@@ -141,6 +146,18 @@ function getOrCreateSession(sessionId) {
   };
   sessions.set(sessionId, created);
   return created;
+}
+
+function getActiveSession(sessionId) {
+  pruneExpiredSessions();
+  if (endedSessions.has(sessionId)) {
+    return null;
+  }
+  const existing = sessions.get(sessionId);
+  if (!existing || existing.ended) {
+    return null;
+  }
+  return existing;
 }
 
 function endAndEraseSession(sessionId) {
@@ -266,7 +283,7 @@ async function handleRequest(req, res) {
   }
 
   const sessionMatch = pathname.match(
-    /^\/api\/sessions\/([^/]+)\/(messages|events|visitor-locale)$/,
+    /^\/api\/sessions\/([^/]+)\/(open|messages|events|visitor-locale)$/,
   );
 
   if (!sessionMatch) {
@@ -289,38 +306,38 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Ended sessions cannot be recreated by stale async operations
-  pruneExpiredSessions();
-  if (endedSessions.has(sessionId)) {
-    if (req.method === 'GET' && resource === 'messages') {
-      sendJson(res, 200, { sessionId, messages: [], ended: true });
+  // Explicit session creation / join endpoints (POST /open or live SSE GET /events)
+  if (
+    (req.method === 'POST' && resource === 'open') ||
+    (req.method === 'GET' && resource === 'events')
+  ) {
+    const session = openOrJoinSession(sessionId);
+    if (session === null) {
+      sendJson(res, 410, {
+        error: 'This conversation was cleared and ended. Start a new session to continue.',
+        code: 'session_ended',
+      });
       return;
     }
-    sendJson(res, 410, {
-      error: 'This conversation was cleared and ended. Start a new session to continue.',
-      code: 'session_ended',
-    });
-    return;
-  }
+    if (session === 'FULL') {
+      sendJson(res, 503, {
+        error: 'Relay session capacity reached. Please try again shortly.',
+        code: 'relay_capacity',
+      });
+      return;
+    }
 
-  const session = getOrCreateSession(sessionId);
-  if (session === null) {
-    sendJson(res, 410, {
-      error: 'This conversation was cleared and ended. Start a new session to continue.',
-      code: 'session_ended',
-    });
-    return;
-  }
-  if (session === 'FULL') {
-    sendJson(res, 503, {
-      error: 'Relay session capacity reached. Please try again shortly.',
-      code: 'relay_capacity',
-    });
-    return;
-  }
+    if (req.method === 'POST' && resource === 'open') {
+      sendJson(res, 200, {
+        ok: true,
+        sessionId: session.id,
+        instanceId: session.instanceId,
+        generation: session.generation,
+      });
+      return;
+    }
 
-  // SSE live subscription for a session
-  if (req.method === 'GET' && resource === 'events') {
+    // SSE live subscription for a session
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -333,6 +350,8 @@ async function handleRequest(req, res) {
     session.lastActivityAt = Date.now();
     writeSseEvent(res, 'snapshot', {
       sessionId: session.id,
+      instanceId: session.instanceId,
+      generation: session.generation,
       messages: session.messages,
     });
 
@@ -359,19 +378,43 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Fetch current in-memory conversation for a session
+  // Non-creating session operations: NEVER silently recreate expired, evicted, or post-restart sessions
+  const session = getActiveSession(sessionId);
+
+  // Fetch current in-memory conversation for a session (read-only; never creates)
   if (req.method === 'GET' && resource === 'messages') {
+    if (!session) {
+      sendJson(res, 200, {
+        sessionId,
+        messages: [],
+        ended: true,
+        active: false,
+      });
+      return;
+    }
     session.lastActivityAt = Date.now();
     sendJson(res, 200, {
       sessionId: session.id,
+      instanceId: session.instanceId,
+      generation: session.generation,
       messages: session.messages,
       ended: false,
+      active: true,
     });
     return;
   }
 
-  // Visitor tells the relay which language they are reading in
+  if (!session) {
+    sendJson(res, 410, {
+      error: 'This session is no longer active. Start a new session to continue.',
+      code: endedSessions.has(sessionId) ? 'session_ended' : 'session_not_active',
+    });
+    return;
+  }
+
+  // Visitor tells the relay which language they are reading in (never creates a session)
   if (req.method === 'POST' && resource === 'visitor-locale') {
+    const reqInstanceId = session.instanceId;
     const reqGeneration = session.generation;
     let body;
     try {
@@ -381,13 +424,18 @@ async function handleRequest(req, res) {
       return;
     }
     if (
+      (typeof body.sessionInstanceId === 'string' &&
+        body.sessionInstanceId !== reqInstanceId) ||
+      (typeof body.sessionGeneration === 'number' &&
+        body.sessionGeneration !== reqGeneration) ||
       endedSessions.has(sessionId) ||
       sessions.get(sessionId) !== session ||
+      session.instanceId !== reqInstanceId ||
       session.generation !== reqGeneration
     ) {
       sendJson(res, 410, {
-        error: 'This conversation was cleared and ended.',
-        code: 'session_ended',
+        error: 'This conversation was cleared, expired, or replaced.',
+        code: 'stale_session_instance',
       });
       return;
     }
@@ -398,8 +446,9 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Store a confirmed visitor message or worker reply (idempotent by clientMessageId)
+  // Store a confirmed visitor message or worker reply (never creates a session; validates instanceId & generation)
   if (req.method === 'POST' && resource === 'messages') {
+    const reqInstanceId = session.instanceId;
     const reqGeneration = session.generation;
     let body;
     try {
@@ -410,13 +459,18 @@ async function handleRequest(req, res) {
     }
 
     if (
+      (typeof body.sessionInstanceId === 'string' &&
+        body.sessionInstanceId !== reqInstanceId) ||
+      (typeof body.sessionGeneration === 'number' &&
+        body.sessionGeneration !== reqGeneration) ||
       endedSessions.has(sessionId) ||
       sessions.get(sessionId) !== session ||
+      session.instanceId !== reqInstanceId ||
       session.generation !== reqGeneration
     ) {
       sendJson(res, 410, {
-        error: 'This conversation was cleared and ended.',
-        code: 'session_ended',
+        error: 'This conversation was cleared, expired, or replaced.',
+        code: 'stale_session_instance',
       });
       return;
     }
@@ -459,15 +513,16 @@ async function handleRequest(req, res) {
       sender === 'visitor' ? WORKER_LOCALE : session.visitorLocale;
     const translation = await translateMessage(text, sourceLocale, targetLocale);
 
-    // Guard: if the session was cleared/ended while awaiting translation, drop this stale write
+    // Guard: if the session was cleared/ended/replaced while awaiting translation, drop this stale write
     if (
       endedSessions.has(sessionId) ||
       sessions.get(sessionId) !== session ||
+      session.instanceId !== reqInstanceId ||
       session.generation !== reqGeneration
     ) {
       sendJson(res, 410, {
         error: 'This conversation was cleared and ended before this message was stored.',
-        code: 'session_ended',
+        code: 'stale_session_instance',
       });
       return;
     }

@@ -394,8 +394,8 @@ export function CameraSignDemo({
           <ul className="privacy-consent-list">
             <li>
               {locale === 'hi'
-                ? 'स्थानीय प्रोसेसिंग: कैमरा और वीडियो क्लिप इसी डिवाइस पर रहते हैं और तुरंत हटा दिए जाते हैं—कुछ भी सेव नहीं होता।'
-                : 'Local & temporary: Camera and video clips stay on this device and are deleted immediately—never saved.'}
+                ? 'स्थानीय और अस्थायी: कैमरा और वीडियो क्लिप इसी डिवाइस पर रहते हैं और प्रोसेसिंग के बाद तुरंत हटा दिए जाते हैं—कुछ भी सेव नहीं होता। प्रोसेसिंग के दौरान रद्द करने या सहमति वापस लेने पर ब्राउज़र तुरंत रुकता है, लेकिन अस्थायी क्लिप हटने से पहले स्थानीय प्रोसेसिंग पूरी हो सकती है।'
+                : 'Local & temporary: Camera and video clips stay on this device and are deleted immediately after processing—never saved. If you cancel or withdraw consent mid-processing, the browser stops right away, though local backend processing may finish before the temporary clip is deleted.'}
             </li>
             <li>
               {locale === 'hi'
@@ -430,8 +430,8 @@ export function CameraSignDemo({
           {consentWithdrawn && (
             <p className="privacy-consent-status" role="status">
               {locale === 'hi'
-                ? 'कैमरा सहमति वापस ले ली गई। कैमरा बंद कर दिया गया और अस्थायी क्लिप हटा दी गईं। आप नीचे लिखकर या कार्ड चुनकर बात जारी रख सकते हैं।'
-                : 'Camera consent withdrawn. Camera stopped and temporary clips cleared. You can still type or choose a card below.'}
+                ? 'कैमरा सहमति वापस ले ली गई। कैमरा बंद कर दिया गया और ब्राउज़र अनुरोध रद्द हो गया (यदि कोई क्लिप स्थानीय रूप से प्रोसेस हो रही थी, तो वह पूरी होने पर तुरंत हट जाएगी)। आप नीचे लिखकर या कार्ड चुनकर बात जारी रख सकते हैं।'
+                : 'Camera consent withdrawn. Camera stopped and browser requests cancelled (if a clip was already processing locally, it will finish and be deleted immediately). You can still type or choose a card below.'}
             </p>
           )}
         </section>

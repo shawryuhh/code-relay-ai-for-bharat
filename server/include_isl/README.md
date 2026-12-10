@@ -215,11 +215,14 @@ To reduce false positives on blank, stationary, or poorly tracked recordings, `r
 
 ---
 
-## 8. Offline Translation Defaults & Privacy
+## 8. Offline Translation Defaults, Consent & Session Privacy
 
 Unheard is privacy-preserving by default:
-- **Local-only recognition:** Sign video clips are sent only to `127.0.0.1:8791` via Vite's local `/include-local` proxy and deleted immediately after processing.
+- **Explicit camera consent & withdrawal:** Visitors must opt in via an English/Hindi consent notice before starting the camera, recording, or uploading clips; **Type my message** and **Choose a card** remain unblocked at all times. Unchecking consent stops camera tracks and cancels browser requests immediately; if local CPU inference has already started, backend processing may finish before the temporary clip is deleted in the `finally` block.
+- **Local-only recognition:** Sign video clips are sent only to `127.0.0.1:8791` via Vite's local `/include-local` proxy and deleted immediately after processing—never persisted.
 - **Offline phrasebook translation by default:** `server/translation.mjs` defaults to `TRANSLATION_PROVIDER=none` (phrasebook-only). **No visitor message text is sent to MyMemory, Google, or any external service unless explicitly opted in** (`TRANSLATION_PROVIDER=mymemory` or `TRANSLATION_PROVIDER=google`).
+- **Clear & end conversation + bounded retention:** Both Visitor and Worker screens provide a confirmed **Clear & end conversation** control that erases relay RAM, stops the visitor's camera, and blocks stale retries. Sessions are created explicitly (`POST /open` or `GET /events`) with unique random `instanceId` tokens so stale `POST` retries cannot silently recreate ended, expired, evicted, or post-restart sessions.
+- **Session codes:** Cryptographically random session codes (`u-xxxx-xxxx-xxxx`, ~60 bits entropy) reduce accidental collisions on a local desk, but do **not** constitute full authentication or TLS.
 - **Graceful degradation:** Unknown phrases and forced translation failures (`npm run relay:translation-fail`) still deliver the visitor's original text intact with clear status notices on both screens.
 
 ---

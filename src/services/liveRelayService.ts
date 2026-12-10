@@ -51,13 +51,22 @@ export function getSessionIdFromSearch(search: string): string | null {
   return normalized || null;
 }
 
+interface SessionBinding {
+  instanceId: string;
+  generation: number;
+}
+
+const sessionBindings = new Map<string, SessionBinding>();
+
 export function subscribeToLiveSession(
   sessionId: string,
   handlers: LiveRelaySubscriptionHandlers,
 ): () => void {
-  const encoded = encodeURIComponent(sessionId);
+  const normalized = normalizeSessionId(sessionId);
+  const encoded = encodeURIComponent(normalized);
   handlers.onConnectionChange?.('connecting');
 
+  let initialInstanceId: string | null = null;
   const source = new EventSource(`/api/sessions/${encoded}/events`);
 
   source.addEventListener('open', () => {
@@ -67,8 +76,23 @@ export function subscribeToLiveSession(
   source.addEventListener('snapshot', (event) => {
     try {
       const payload = JSON.parse((event as MessageEvent<string>).data) as {
+        instanceId?: string;
+        generation?: number;
         messages: ConversationMessage[];
       };
+      if (payload.instanceId) {
+        if (initialInstanceId && payload.instanceId !== initialInstanceId) {
+          // Relay restarted or evicted/replaced this session code; do not silently resume an ended conversation.
+          source.close();
+          handlers.onReset?.();
+          return;
+        }
+        initialInstanceId = payload.instanceId;
+        sessionBindings.set(normalized, {
+          instanceId: payload.instanceId,
+          generation: payload.generation ?? 1,
+        });
+      }
       handlers.onConnectionChange?.('connected');
       handlers.onSnapshot(payload.messages ?? []);
     } catch {
@@ -127,11 +151,17 @@ export async function postLiveSessionMessage(
   duplicate: boolean;
   receiptAt: string;
 }> {
-  const encoded = encodeURIComponent(sessionId);
+  const normalized = normalizeSessionId(sessionId);
+  const encoded = encodeURIComponent(normalized);
+  const binding = sessionBindings.get(normalized);
   const response = await fetch(`/api/sessions/${encoded}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...payload,
+      sessionInstanceId: binding?.instanceId,
+      sessionGeneration: binding?.generation,
+    }),
   });
 
   if (!response.ok) {
@@ -150,11 +180,17 @@ export async function setLiveVisitorLocale(
   sessionId: string,
   locale: Locale,
 ): Promise<void> {
-  const encoded = encodeURIComponent(sessionId);
+  const normalized = normalizeSessionId(sessionId);
+  const encoded = encodeURIComponent(normalized);
+  const binding = sessionBindings.get(normalized);
   const response = await fetch(`/api/sessions/${encoded}/visitor-locale`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ locale }),
+    body: JSON.stringify({
+      locale,
+      sessionInstanceId: binding?.instanceId,
+      sessionGeneration: binding?.generation,
+    }),
   });
   if (!response.ok) {
     throw new Error(`Locale update failed with HTTP ${response.status}`);

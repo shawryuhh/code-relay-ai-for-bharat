@@ -75,6 +75,15 @@ npm run relay:translation-fail   # every translation fails on purpose
 An optional, localhost-only isolated-word ISL recognizer (AI4Bharat INCLUDE 263-word Transformer + MediaPipe) is available in [`server/include_isl/`](server/include_isl/README.md).
 
 - **Opt-in feature flag:** Disabled by default. Build or run Vite with `VITE_INCLUDE_LOCAL=true` to enable the consolidated local camera recognition UI.
-- **Privacy & human confirmation:** Video clips are processed strictly on `127.0.0.1` and deleted immediately after inference. Recognized words are shown only as editable draft suggestions and are never sent automatically.
+- **Explicit camera consent & withdrawal:** Visitors must check an English/Hindi privacy consent box before starting the camera, recording, or uploading a video clip; manual typing and visual prompt cards remain always available without consent. Unchecking consent immediately stops camera tracks and cancels browser requests (if a clip is already running locally, backend processing may finish before the temporary clip is deleted).
+- **Human confirmation:** Video clips are processed strictly on `127.0.0.1` and deleted immediately after inference. Recognized words are shown only as editable draft suggestions and are never sent automatically.
 - **Full setup, checkpoint SHA-256 verification, Windows VC++ prerequisite, configurable ports, limitations, and demo steps:** see [`server/include_isl/README.md`](server/include_isl/README.md).
+
+## Privacy, Session Lifecycle & Limitations
+
+- **Clear & end conversation (both screens):** Both Visitor and Support Worker screens include a confirmed **Clear & end conversation** action (`DELETE /api/sessions/:id/messages`) that erases messages from relay RAM, resets both screens, stops any active visitor camera, and blocks stale retries.
+- **Bounded retention & idle expiry:** The in-memory relay caps concurrent sessions (`RELAY_MAX_SESSIONS`, default `100`) and messages per session (`RELAY_MAX_MESSAGES_PER_SESSION`, default `200`), automatically expires disconnected idle sessions (`RELAY_SESSION_IDLE_TTL_MS`, default 30 min) without deleting active SSE sessions, and prevents stale `POST` retries from silently recreating ended, expired, evicted, or post-restart sessions (via explicit session creation on `POST /open` or `GET /events` plus per-instance `sessionInstanceId` + `sessionGeneration` validation).
+- **Random session codes (not full authentication):** Visitor, Worker, and `scripts/start-demo.ps1` generate cryptographically random session codes (`u-xxxx-xxxx-xxxx`, ~60 bits of entropy) with one-click link copying to reduce accidental collisions on a local desk. Random codes do **not** replace user/staff authentication, role-based access control, or HTTPS/TLS in production.
+- **Offline defaults & remaining limits:** Translation defaults to offline phrasebook-only (`TRANSLATION_PROVIDER=none`, zero external calls). Browser font/MediaPipe hand-overlay assets still reference public CDNs (core messaging works without them), and full phrasebook entries outside the reviewed demo lines still await final fluent Hindi sign-off.
+
 
