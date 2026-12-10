@@ -8,6 +8,7 @@ import { VISUAL_PROMPTS } from './data/prompts';
 import { TRANSLATIONS } from './data/translations';
 import {
   createClientMessageId,
+  generateSecureSessionCode,
   normalizeSessionId,
   setLiveVisitorLocale,
 } from './services/liveRelayService';
@@ -96,8 +97,11 @@ export function App({
   >('none');
   const [showSessionForm, setShowSessionForm] = useState(false);
   const [sessionCodeInput, setSessionCodeInput] = useState(
-    relayAdapter.sessionId ?? 'desk-1',
+    () => relayAdapter.sessionId ?? generateSecureSessionCode(),
   );
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const [confirmingFooterClear, setConfirmingFooterClear] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   // Synchronous double-tap lock preventing duplicate sends in the same event turn
   const isSendingRef = useRef(false);
@@ -157,8 +161,18 @@ export function App({
         );
       },
       onReset() {
+        sessionEpochRef.current += 1;
+        isSendingRef.current = false;
+        setIsSending(false);
+        setHasSendError(false);
         setMessages([]);
         setPendingReplyIds([]);
+        setDraft(null);
+        setTypedText('');
+        setComposeMode('prompts');
+        setStep('compose');
+        setConfirmingFooterClear(false);
+        setSessionEnded(true);
       },
     });
 
@@ -365,11 +379,34 @@ export function App({
     setComposeMode('prompts');
     setStep('compose');
     setFocusTarget('prompts');
+    setConfirmingFooterClear(false);
+    if (liveSessionId) {
+      setSessionEnded(true);
+    }
 
     void relayAdapter.resetSession?.().catch(() => {
       // Local state is already cleared even if backend reset fails
     });
-  }, [relayAdapter]);
+  }, [liveSessionId, relayAdapter]);
+
+  const handleStartNewRandomSession = useCallback(() => {
+    const nextCode = generateSecureSessionCode();
+    window.location.assign(`/?session=${encodeURIComponent(nextCode)}`);
+  }, []);
+
+  const handleCopyWorkerLink = useCallback(async () => {
+    if (!liveSessionId) return;
+    const workerUrl = `${window.location.origin}/worker?session=${encodeURIComponent(liveSessionId)}`;
+    try {
+      await navigator.clipboard?.writeText(workerUrl);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2500);
+    } catch {
+      // Fallback if clipboard API is unavailable
+      setSessionCodeInput(liveSessionId);
+      setShowSessionForm(true);
+    }
+  }, [liveSessionId]);
 
   const handleFocusHandled = useCallback(() => {
     setFocusTarget('none');
@@ -404,7 +441,22 @@ export function App({
         />
 
         <main id="main-content" className="app-main" tabIndex={-1}>
-          {step === 'compose' && (
+          {sessionEnded && liveSessionId && (
+            <div className="panel session-ended-banner fade-in" role="status">
+              <p className="session-ended-text">{t.exchange.sessionEndedNotice}</p>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleStartNewRandomSession}
+                >
+                  <span>{t.exchange.startNewSessionButton}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === 'compose' && !sessionEnded && (
             <ComposeView
               locale={locale}
               t={t}
@@ -456,12 +508,13 @@ export function App({
             />
           )}
 
-          {step === 'exchange' && (
+          {step === 'exchange' && !sessionEnded && (
             <MessageExchange
               t={t}
               locale={locale}
               messages={messages}
               pendingReplyCount={pendingReplyIds.length}
+              canClearSession={Boolean(liveSessionId)}
               onReviewAgain={handleReviewAgain}
               onChoosePrompt={() => {
                 setComposeMode('prompts');
@@ -478,7 +531,7 @@ export function App({
             />
           )}
 
-          {step === 'camera' && (
+          {step === 'camera' && !sessionEnded && (
             <CameraSignDemo
               locale={locale}
               t={t}
@@ -508,6 +561,32 @@ export function App({
         <footer className="app-footer">
           <p>{t.footerNote}</p>
 
+          {confirmingFooterClear && liveSessionId && !sessionEnded && (
+            <div
+              className="confirm-clear-bar"
+              role="alertdialog"
+              aria-label={t.exchange.clearSessionButton}
+            >
+              <p className="confirm-clear-text">{t.exchange.confirmClearTitle}</p>
+              <div className="confirm-clear-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleResetSession}
+                >
+                  <span>{t.exchange.confirmClearAction}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setConfirmingFooterClear(false)}
+                >
+                  <span>{t.exchange.cancelClearAction}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="footer-session-controls">
             {!showSessionForm ? (
               <div className="footer-session-links">
@@ -518,6 +597,33 @@ export function App({
                 >
                   {t.session.joinToggle}
                 </button>
+                <button
+                  type="button"
+                  className="footer-link-btn"
+                  onClick={handleStartNewRandomSession}
+                >
+                  {t.session.newRandomButton}
+                </button>
+                {liveSessionId && !sessionEnded && (
+                  <>
+                    <button
+                      type="button"
+                      className="footer-link-btn"
+                      onClick={() => void handleCopyWorkerLink()}
+                    >
+                      {linkCopied
+                        ? t.session.copiedLinkFeedback
+                        : t.session.copyWorkerLinkButton}
+                    </button>
+                    <button
+                      type="button"
+                      className="footer-link-btn footer-link-btn--danger"
+                      onClick={() => setConfirmingFooterClear(true)}
+                    >
+                      {t.exchange.clearSessionButton}
+                    </button>
+                  </>
+                )}
                 {liveSessionId && (
                   <a className="footer-link-btn" href="/">
                     {t.session.leaveButton}
@@ -547,8 +653,16 @@ export function App({
                 >
                   {t.session.joinButton}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setSessionCodeInput(generateSecureSessionCode())}
+                >
+                  {t.session.newRandomButton}
+                </button>
               </form>
             )}
+            <p className="session-security-note">{t.session.randomCodeNote}</p>
           </div>
         </footer>
       </div>

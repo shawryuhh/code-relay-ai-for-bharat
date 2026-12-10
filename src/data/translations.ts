@@ -53,6 +53,11 @@ export interface Translations {
     typeMessageButton: string;
     cameraButton: string;
     clearSessionButton: string;
+    confirmClearTitle: string;
+    confirmClearAction: string;
+    cancelClearAction: string;
+    sessionEndedNotice: string;
+    startNewSessionButton: string;
     emptyState: string;
     translatedTag: string;
     machineTranslatedTag: string;
@@ -68,6 +73,10 @@ export interface Translations {
     inputLabel: string;
     inputPlaceholder: string;
     joinButton: string;
+    newRandomButton: string;
+    copyWorkerLinkButton: string;
+    copiedLinkFeedback: string;
+    randomCodeNote: string;
     leaveButton: string;
   };
   camera: {
@@ -144,7 +153,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       quickMessagesButton: 'Quick messages',
       typeMessageButton: 'Type a message',
       cameraButton: 'Sign camera · Demo',
-      clearSessionButton: 'Start fresh',
+      clearSessionButton: 'Clear & end conversation',
+      confirmClearTitle:
+        'Clear and end this conversation? All messages will be erased from both screens and relay memory, and any active camera will stop.',
+      confirmClearAction: 'Confirm clear & end',
+      cancelClearAction: 'Keep conversation',
+      sessionEndedNotice:
+        'Conversation cleared and ended. All messages were erased from this session and relay memory.',
+      startNewSessionButton: 'Start new random session',
       emptyState: 'No messages yet. Pick a quick message or type one to begin.',
       translatedTag: 'Translated',
       machineTranslatedTag:
@@ -162,8 +178,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       liveBadge: (sessionId) => `Live · ${sessionId}`,
       joinToggle: 'Join live desk session',
       inputLabel: 'Session code',
-      inputPlaceholder: 'e.g. desk-1',
+      inputPlaceholder: 'e.g. u-7k4m-9p2x-3q8n',
       joinButton: 'Join session',
+      newRandomButton: 'New random session',
+      copyWorkerLinkButton: 'Copy desk link',
+      copiedLinkFeedback: 'Desk link copied',
+      randomCodeNote:
+        'Random codes reduce accidental collisions on a local desk, but do not replace full authentication.',
       leaveButton: 'Use mock demo',
     },
     camera: {
@@ -238,7 +259,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       quickMessagesButton: 'त्वरित संदेश',
       typeMessageButton: 'संदेश लिखें',
       cameraButton: 'साइन कैमरा · डेमो',
-      clearSessionButton: 'नई शुरुआत',
+      clearSessionButton: 'बातचीत मिटाएँ और समाप्त करें',
+      confirmClearTitle:
+        'क्या आप इस बातचीत को मिटाकर समाप्त करना चाहते हैं? दोनों स्क्रीन और अस्थायी रिले मेमोरी से सभी संदेश हट जाएँगे, और चालू कैमरा बंद हो जाएगा।',
+      confirmClearAction: 'मिटाएँ और समाप्त करें',
+      cancelClearAction: 'बातचीत जारी रखें',
+      sessionEndedNotice:
+        'बातचीत मिटाकर समाप्त कर दी गई है। इस सत्र और रिले मेमोरी से सभी संदेश हटा दिए गए हैं।',
+      startNewSessionButton: 'नया रैंडम सत्र शुरू करें',
       emptyState: 'अभी कोई संदेश नहीं है। शुरू करने के लिए त्वरित संदेश चुनें या लिखें।',
       translatedTag: 'अनुवादित',
       machineTranslatedTag:
@@ -255,8 +283,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       liveBadge: (sessionId) => `लाइव · ${sessionId}`,
       joinToggle: 'लाइव डेस्क सत्र से जुड़ें',
       inputLabel: 'सत्र कोड',
-      inputPlaceholder: 'उदा. desk-1',
+      inputPlaceholder: 'उदा. u-7k4m-9p2x-3q8n',
       joinButton: 'सत्र से जुड़ें',
+      newRandomButton: 'नया रैंडम सत्र',
+      copyWorkerLinkButton: 'डेस्क लिंक कॉपी करें',
+      copiedLinkFeedback: 'डेस्क लिंक कॉपी हो गया',
+      randomCodeNote:
+        'रैंडम कोड स्थानीय डेस्क पर गलती से टकराव कम करते हैं, लेकिन पूर्ण प्रमाणीकरण का विकल्प नहीं हैं।',
       leaveButton: 'डेमो मोड पर जाएँ',
     },
     camera: {

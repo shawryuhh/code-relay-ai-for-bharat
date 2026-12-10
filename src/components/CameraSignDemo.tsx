@@ -17,6 +17,7 @@ import {
   CardsIcon,
   KeyboardIcon,
   RefreshIcon,
+  ShieldIcon,
   SparkleIcon,
 } from './Icons';
 
@@ -45,6 +46,10 @@ export function CameraSignDemo({
   const [status, setStatus] = useState<'idle' | 'scanning' | 'uncertain'>(
     'idle',
   );
+
+  // Explicit opt-in consent before camera capture or video clip upload.
+  const [cameraConsent, setCameraConsent] = useState(false);
+  const [consentWithdrawn, setConsentWithdrawn] = useState(false);
 
   // These states control the real camera preview.
   const [cameraActive, setCameraActive] = useState(false);
@@ -227,7 +232,9 @@ export function CameraSignDemo({
   }, [cameraActive]);
 
   const startCamera = async () => {
+    if (!cameraConsent) return;
     setCameraError('');
+    setConsentWithdrawn(false);
     setCameraStarting(true);
 
     const requestId = ++requestIdRef.current;
@@ -308,6 +315,17 @@ export function CameraSignDemo({
     setTrackingStatus('idle');
   };
 
+  const handleConsentChange = (checked: boolean) => {
+    if (checked) {
+      setCameraConsent(true);
+      setConsentWithdrawn(false);
+      return;
+    }
+    setCameraConsent(false);
+    stopCamera();
+    setConsentWithdrawn(true);
+  };
+
   const handleRunDemo = async () => {
     setStatus('scanning');
     await cameraAdapter.captureSignDemo(locale);
@@ -359,6 +377,64 @@ export function CameraSignDemo({
               : 'Sign camera · Local recognition'
             : t.camera.heading}
         </h1>
+
+        <section
+          className="privacy-consent-card"
+          aria-labelledby="camera-privacy-heading"
+        >
+          <div className="privacy-consent-header">
+            <ShieldIcon className="icon icon-sm privacy-consent-icon" />
+            <h2 id="camera-privacy-heading" className="privacy-consent-title">
+              {locale === 'hi'
+                ? 'गोपनीयता और कैमरा सहमति'
+                : 'Privacy & camera consent'}
+            </h2>
+          </div>
+
+          <ul className="privacy-consent-list">
+            <li>
+              {locale === 'hi'
+                ? 'स्थानीय प्रोसेसिंग: कैमरा और वीडियो क्लिप इसी डिवाइस पर रहते हैं और तुरंत हटा दिए जाते हैं—कुछ भी सेव नहीं होता।'
+                : 'Local & temporary: Camera and video clips stay on this device and are deleted immediately—never saved.'}
+            </li>
+            <li>
+              {locale === 'hi'
+                ? 'संदेश नियंत्रण: कुछ भी अपने आप नहीं भेजा जाता। केवल वही संदेश सहायता कर्मी को दिखता है जिसे आप जाँचकर भेजते हैं (केवल अस्थायी मेमोरी में)।'
+                : 'Message visibility: Nothing is sent automatically. Only messages you review and press Send on are shown to the desk (in memory only).'}
+            </li>
+            <li>
+              {locale === 'hi'
+                ? 'वैकल्पिक और वापस लेने योग्य: आप बिना कैमरे के कभी भी संदेश लिख सकते हैं या कार्ड चुन सकते हैं। नीचे सहमति हटाकर, कैमरा बंद करके, या "बातचीत मिटाएँ और समाप्त करें" चुनकर सहमति कभी भी वापस लें।'
+                : 'Optional & revocable: You can type or choose a card anytime without camera consent. Uncheck below, stop the camera, or use Clear & end conversation to withdraw consent.'}
+            </li>
+          </ul>
+
+          <label
+            htmlFor="camera-consent-checkbox"
+            className="privacy-consent-toggle"
+          >
+            <input
+              id="camera-consent-checkbox"
+              type="checkbox"
+              className="privacy-consent-checkbox"
+              checked={cameraConsent}
+              onChange={(event) => handleConsentChange(event.target.checked)}
+            />
+            <span>
+              {locale === 'hi'
+                ? 'मैं इस डिवाइस पर अस्थायी स्थानीय कैमरा/वीडियो प्रोसेसिंग के लिए सहमति देता/देती हूँ।'
+                : 'I consent to temporary local camera and video processing on this device.'}
+            </span>
+          </label>
+
+          {consentWithdrawn && (
+            <p className="privacy-consent-status" role="status">
+              {locale === 'hi'
+                ? 'कैमरा सहमति वापस ले ली गई। कैमरा बंद कर दिया गया और अस्थायी क्लिप हटा दी गईं। आप नीचे लिखकर या कार्ड चुनकर बात जारी रख सकते हैं।'
+                : 'Camera consent withdrawn. Camera stopped and temporary clips cleared. You can still type or choose a card below.'}
+            </p>
+          )}
+        </section>
 
         <div
           className="viewfinder"
@@ -427,7 +503,7 @@ export function CameraSignDemo({
           <button
             type="button"
             className={`btn btn-grow ${cameraActive ? 'btn-secondary' : 'btn-lavender'}`}
-            disabled={cameraStarting}
+            disabled={cameraStarting || (!cameraActive && !cameraConsent)}
             onClick={cameraActive ? stopCamera : startCamera}
           >
             <CameraIcon className="icon" />
@@ -484,6 +560,7 @@ export function CameraSignDemo({
           <LocalSignInput
             stream={cameraStream}
             locale={locale}
+            hasConsent={cameraConsent}
             onPick={onPickWord}
             onType={onContinueWithText}
             onPrompts={onContinueWithPrompts}

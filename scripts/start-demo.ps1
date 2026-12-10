@@ -26,11 +26,24 @@ param(
   [int]$IncludePort = 8791,
   [string]$PythonExe = "",
   [string]$CheckpointPath = "",
-  [string]$Session = "desk-1"
+  [string]$Session = ""
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($Session)) {
+  $alphabet = "abcdefghjkmnpqrstvwxyz23456789"
+  $bytes = New-Object byte[] 12
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  try {
+    $rng.GetBytes($bytes)
+  } finally {
+    $rng.Dispose()
+  }
+  $chars = -join ($bytes | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
+  $Session = "u-$($chars.Substring(0,4))-$($chars.Substring(4,4))-$($chars.Substring(8,4))"
+}
 
 $ExpectedSha256 = "13fc65e0a4c15baff3285b533fc90299a44546f41b548531dfe7494a636b3215"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path

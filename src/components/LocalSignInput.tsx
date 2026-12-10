@@ -12,6 +12,7 @@ import {
 interface Props {
   stream: MediaStream | null;
   locale: Locale;
+  hasConsent: boolean;
   onPick: (text: string) => void;
   onType: () => void;
   onPrompts: () => void;
@@ -136,6 +137,7 @@ function localizedError(code: string, hi: boolean): string {
 export function LocalSignInput({
   stream,
   locale,
+  hasConsent,
   onPick,
   onType,
   onPrompts,
@@ -181,6 +183,35 @@ export function LocalSignInput({
     }
   }, [stream, hi]);
 
+  // Immediately halt recording, abort pending recognition, and clear suggestions if consent is withdrawn
+  useEffect(() => {
+    if (hasConsent) return;
+    activeRequestIdRef.current += 1;
+    window.clearTimeout(recordTimerRef.current);
+    window.clearTimeout(timeoutTimerRef.current);
+    pendingControllerRef.current?.abort();
+    pendingControllerRef.current = null;
+    const current = recorderRef.current;
+    if (current) {
+      current.onstop = null;
+      current.onerror = null;
+      if (current.state !== 'inactive') {
+        try {
+          current.stop();
+        } catch {
+          // Ignore recorder stop errors after stream tracks stopped
+        }
+      }
+      recorderRef.current = null;
+    }
+    setPhase('idle');
+    setResultStatus(null);
+    setErrorCode(null);
+    setInfoNotice(null);
+    setCandidates([]);
+    setDiagnostics(null);
+  }, [hasConsent]);
+
   // Full cleanup on unmount / navigation away
   useEffect(() => {
     unmountedRef.current = false;
@@ -208,6 +239,7 @@ export function LocalSignInput({
   }, []);
 
   async function recognize(clip: Blob) {
+    if (!hasConsent) return;
     window.clearTimeout(timeoutTimerRef.current);
     pendingControllerRef.current?.abort();
 
@@ -324,7 +356,7 @@ export function LocalSignInput({
   }
 
   function startRecording() {
-    if (!stream || !supportedMime) return;
+    if (!hasConsent || !stream || !supportedMime) return;
     setErrorCode(null);
     setInfoNotice(null);
     try {
@@ -470,7 +502,7 @@ export function LocalSignInput({
         <button
           type="button"
           className="btn btn-primary btn-grow"
-          disabled={!stream || !canRecordInBrowser || phase === 'busy'}
+          disabled={!hasConsent || !stream || !canRecordInBrowser || phase === 'busy'}
           onClick={phase === 'recording' ? stopRecording : startRecording}
         >
           <CameraIcon className="icon" />
@@ -495,7 +527,7 @@ export function LocalSignInput({
           </button>
         ) : (
           <label
-            className={`btn btn-lavender local-sign-upload ${busy ? 'is-disabled' : ''}`}
+            className={`btn btn-lavender local-sign-upload ${busy || !hasConsent ? 'is-disabled' : ''}`}
           >
             <UploadIcon className="icon" />
             <span>{hi ? 'वीडियो चुनें' : 'Choose a clip'}</span>
@@ -503,18 +535,26 @@ export function LocalSignInput({
               type="file"
               className="practice-file-input"
               accept="video/webm,video/mp4,video/quicktime,.mov,.mp4,.webm"
-              disabled={busy}
+              disabled={busy || !hasConsent}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';
-                if (file) void recognize(file);
+                if (file && hasConsent) void recognize(file);
               }}
             />
           </label>
         )}
       </div>
 
-      {!stream && canRecordInBrowser && phase === 'idle' && (
+      {!hasConsent && (
+        <p className="practice-helper-note">
+          {hi
+            ? 'साइन रिकॉर्ड करने या वीडियो क्लिप चुनने से पहले ऊपर गोपनीयता सहमति बॉक्स चुनें। नीचे संदेश लिखना या कार्ड चुनना हमेशा खुला है।'
+            : 'Check the privacy consent box above to record or choose a clip. Typing or choosing a card below is always available.'}
+        </p>
+      )}
+
+      {hasConsent && !stream && canRecordInBrowser && phase === 'idle' && (
         <p className="practice-helper-note">
           {hi
             ? 'सीधे रिकॉर्ड करने के लिए ऊपर "कैमरा शुरू करें" दबाएँ, या पहले से रिकॉर्ड क्लिप चुनें।'

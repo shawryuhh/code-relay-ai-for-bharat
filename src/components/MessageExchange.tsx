@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Translations } from '../data/translations';
 import type { ConversationMessage, Locale } from '../types/communication';
 import {
@@ -16,6 +16,7 @@ interface MessageExchangeProps {
   locale: Locale;
   messages: ConversationMessage[];
   pendingReplyCount: number;
+  canClearSession?: boolean;
   onReviewAgain: (message: ConversationMessage) => void;
   onChoosePrompt: () => void;
   onTypeNew: () => void;
@@ -33,12 +34,14 @@ export function MessageExchange({
   locale,
   messages,
   pendingReplyCount,
+  canClearSession = false,
   onReviewAgain,
   onChoosePrompt,
   onTypeNew,
   onOpenCameraDemo,
   onResetSession,
 }: MessageExchangeProps) {
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const threadEndRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -70,17 +73,46 @@ export function MessageExchange({
             {t.exchange.heading}
           </h1>
 
-          {messages.length > 0 && (
+          {(messages.length > 0 || canClearSession) && !confirmingClear && (
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={onResetSession}
+              onClick={() => setConfirmingClear(true)}
             >
               <RefreshIcon className="icon icon-sm" />
               <span>{t.exchange.clearSessionButton}</span>
             </button>
           )}
         </div>
+
+        {confirmingClear && (
+          <div
+            className="confirm-clear-bar"
+            role="alertdialog"
+            aria-label={t.exchange.clearSessionButton}
+          >
+            <p className="confirm-clear-text">{t.exchange.confirmClearTitle}</p>
+            <div className="confirm-clear-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setConfirmingClear(false);
+                  onResetSession();
+                }}
+              >
+                <span>{t.exchange.confirmClearAction}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setConfirmingClear(false)}
+              >
+                <span>{t.exchange.cancelClearAction}</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         <div
           className="thread-log"

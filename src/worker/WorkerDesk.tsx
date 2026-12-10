@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertIcon, SendIcon, SparkleIcon } from '../components/Icons';
+import { AlertIcon, RefreshIcon, SendIcon, SparkleIcon } from '../components/Icons';
 import { BrandMark } from '../components/PromptIllustration';
 import {
   createClientMessageId,
+  generateSecureSessionCode,
   normalizeSessionId,
   postLiveSessionMessage,
+  resetLiveSession,
   subscribeToLiveSession,
 } from '../services/liveRelayService';
 import type {
@@ -115,11 +117,17 @@ export function WorkerDesk({
     return isLiveMode ? [] : createInitialWorkerThread();
   });
   const [replyText, setReplyText] = useState('');
-  const [sessionInput, setSessionInput] = useState(sessionId ?? 'desk-1');
+  const [sessionInput, setSessionInput] = useState(
+    () => sessionId ?? generateSecureSessionCode(),
+  );
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const isSendingRef = useRef(false);
+  const sessionEpochRef = useRef(0);
   const pendingClientIdRef = useRef(createClientMessageId('worker'));
   const threadEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -135,6 +143,8 @@ export function WorkerDesk({
     if (!sessionId) return undefined;
 
     setMessages([]);
+    setSessionEnded(false);
+    setConfirmingClear(false);
     const unsubscribe = subscribeToLiveSession(sessionId, {
       onSnapshot(snapshotMessages) {
         setMessages(snapshotMessages);
@@ -143,7 +153,14 @@ export function WorkerDesk({
         setMessages((prev) => upsertWorkerMessage(prev, incoming));
       },
       onReset() {
+        sessionEpochRef.current += 1;
+        isSendingRef.current = false;
+        setIsSending(false);
+        setSendError(false);
         setMessages([]);
+        setReplyText('');
+        setConfirmingClear(false);
+        setSessionEnded(true);
       },
     });
 
@@ -157,11 +174,44 @@ export function WorkerDesk({
     });
   }, [messages.length]);
 
-  const canSend = replyText.trim().length > 0 && !isSending;
+  const canSend = replyText.trim().length > 0 && !isSending && !sessionEnded;
+
+  const handleClearAndEnd = () => {
+    sessionEpochRef.current += 1;
+    isSendingRef.current = false;
+    setIsSending(false);
+    setSendError(false);
+    setMessages([]);
+    setReplyText('');
+    setConfirmingClear(false);
+    if (sessionId) {
+      setSessionEnded(true);
+      void resetLiveSession(sessionId).catch(() => {
+        // Local worker state is already erased even if relay call fails
+      });
+    }
+  };
+
+  const handleStartNewRandomSession = () => {
+    const nextCode = generateSecureSessionCode();
+    window.location.assign(`/worker?session=${encodeURIComponent(nextCode)}`);
+  };
+
+  const handleCopyVisitorLink = async () => {
+    if (!sessionId) return;
+    const visitorUrl = `${window.location.origin}/?session=${encodeURIComponent(sessionId)}`;
+    try {
+      await navigator.clipboard?.writeText(visitorUrl);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2500);
+    } catch {
+      setSessionInput(sessionId);
+    }
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isSendingRef.current || !replyText.trim()) return;
+    if (isSendingRef.current || !replyText.trim() || sessionEnded) return;
 
     if (!sessionId) {
       const replyMessage = createWorkerReplyMessage(replyText);
@@ -172,6 +222,7 @@ export function WorkerDesk({
       return;
     }
 
+    const requestEpoch = sessionEpochRef.current;
     isSendingRef.current = true;
     setIsSending(true);
     setSendError(false);
@@ -184,17 +235,22 @@ export function WorkerDesk({
         locale: 'en',
       });
 
+      if (sessionEpochRef.current !== requestEpoch) return;
+
       setMessages((prev) => upsertWorkerMessage(prev, message));
       setReplyText('');
       pendingClientIdRef.current = createClientMessageId('worker');
       onReplySent?.(message);
       inputRef.current?.focus();
     } catch {
+      if (sessionEpochRef.current !== requestEpoch) return;
       // Preserve draft and keep the same clientMessageId for idempotent retry
       setSendError(true);
     } finally {
-      isSendingRef.current = false;
-      setIsSending(false);
+      if (sessionEpochRef.current === requestEpoch) {
+        isSendingRef.current = false;
+        setIsSending(false);
+      }
     }
   };
 
@@ -248,7 +304,7 @@ export function WorkerDesk({
               type="text"
               className="session-input"
               value={sessionInput}
-              placeholder="e.g. desk-1"
+              placeholder="e.g. u-7k4m-9p2x-3q8n"
               onChange={(event) => setSessionInput(event.target.value)}
             />
             <button
@@ -258,6 +314,22 @@ export function WorkerDesk({
             >
               {sessionId ? 'Switch' : 'Join live'}
             </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={handleStartNewRandomSession}
+            >
+              New random
+            </button>
+            {sessionId && !sessionEnded && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void handleCopyVisitorLink()}
+              >
+                {linkCopied ? 'Visitor link copied' : 'Copy visitor link'}
+              </button>
+            )}
             {sessionId && (
               <a className="btn btn-ghost btn-sm" href="/worker">
                 Demo mode
@@ -274,18 +346,81 @@ export function WorkerDesk({
             {/* Conversation thread */}
             <div className="panel thread-panel">
               <div className="worker-thread-header">
-                <h1
-                  id="worker-desk-heading"
-                  className="view-title exchange-title"
-                >
-                  Support Worker Desk
-                </h1>
+                <div className="exchange-top-row">
+                  <h1
+                    id="worker-desk-heading"
+                    className="view-title exchange-title"
+                  >
+                    Support Worker Desk
+                  </h1>
+
+                  {(isLiveMode || messages.length > 0) &&
+                    !sessionEnded &&
+                    !confirmingClear && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setConfirmingClear(true)}
+                      >
+                        <RefreshIcon className="icon icon-sm" />
+                        <span>Clear &amp; end conversation</span>
+                      </button>
+                    )}
+                </div>
                 <p className="view-subtitle">
                   {sessionId
                     ? `Connected to in-memory session “${sessionId}”. Messages appear only after the visitor presses Send.`
                     : 'Local mock conversation. Replies stay on this screen in demo mode.'}
                 </p>
               </div>
+
+              {confirmingClear && (
+                <div
+                  className="confirm-clear-bar"
+                  role="alertdialog"
+                  aria-label="Clear and end conversation"
+                >
+                  <p className="confirm-clear-text">
+                    Clear and end this conversation? All messages will be erased
+                    from both screens and relay memory, and the visitor’s camera
+                    will stop.
+                  </p>
+                  <div className="confirm-clear-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={handleClearAndEnd}
+                    >
+                      <span>Confirm clear &amp; end</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setConfirmingClear(false)}
+                    >
+                      <span>Keep conversation</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {sessionEnded && (
+                <div className="session-ended-banner" role="status">
+                  <p className="session-ended-text">
+                    Conversation cleared and ended. All messages were erased
+                    from this session and relay memory.
+                  </p>
+                  <div className="action-row">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={handleStartNewRandomSession}
+                    >
+                      <span>Start new random session</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div
                 className="thread-log"
@@ -369,8 +504,12 @@ export function WorkerDesk({
                   className="text-input worker-reply-input"
                   rows={3}
                   value={replyText}
-                  disabled={isSending}
-                  placeholder="Write a clear reply to the visitor…"
+                  disabled={isSending || sessionEnded}
+                  placeholder={
+                    sessionEnded
+                      ? 'This conversation has ended. Start a new session to continue.'
+                      : 'Write a clear reply to the visitor…'
+                  }
                   onChange={(event) => {
                     setReplyText(event.target.value);
                     pendingClientIdRef.current =
