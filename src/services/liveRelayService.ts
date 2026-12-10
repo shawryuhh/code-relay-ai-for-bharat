@@ -50,10 +50,89 @@ export function getSessionIdFromSearch(search: string): string | null {
   return normalized || null;
 }
 
+const SESSION_TOKEN_STORAGE_PREFIX = 'unheard-cap:';
+
+function readStoredToken(normalizedSessionId: string): string | null {
+  try {
+    const stored = window.sessionStorage.getItem(
+      `${SESSION_TOKEN_STORAGE_PREFIX}${normalizedSessionId}`,
+    );
+    return stored && stored.trim() ? stored.trim().slice(0, 128) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredToken(normalizedSessionId: string, token: string): void {
+  try {
+    window.sessionStorage.setItem(
+      `${SESSION_TOKEN_STORAGE_PREFIX}${normalizedSessionId}`,
+      token,
+    );
+  } catch {
+    // sessionStorage unavailable (e.g., strict private mode); fall back to in-memory map
+  }
+}
+
+export function clearSessionToken(sessionId: string): void {
+  const normalized = normalizeSessionId(sessionId);
+  if (!normalized) return;
+  sessionTokens.delete(normalized);
+  try {
+    window.sessionStorage.removeItem(`${SESSION_TOKEN_STORAGE_PREFIX}${normalized}`);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function getSessionTokenFromHash(hash: string): string | null {
+  const cleaned = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (!cleaned) return null;
+  const param = new URLSearchParams(cleaned).get('token');
+  const trimmed = (param ?? '').trim().slice(0, 128);
+  return trimmed || null;
+}
+
 export function getSessionTokenFromSearch(search: string): string | null {
   const param = new URLSearchParams(search).get('token');
   const trimmed = (param ?? '').trim().slice(0, 128);
   return trimmed || null;
+}
+
+/**
+ * Extracts the pairing capability token from URL fragment (`#token=`), falling back to
+ * tab-scoped `sessionStorage` (for page reloads) or legacy `?token=`, persists it in
+ * `sessionStorage` + memory, and immediately scrubs the token from the browser URL bar
+ * and active history entry via `history.replaceState`.
+ */
+export function extractAndScrubSessionToken(sessionId: string | null): string | null {
+  if (!sessionId) return null;
+  const normalized = normalizeSessionId(sessionId);
+  if (!normalized) return null;
+
+  const hashToken = getSessionTokenFromHash(window.location.hash);
+  const queryToken = getSessionTokenFromSearch(window.location.search);
+  const token = hashToken ?? queryToken ?? readStoredToken(normalized);
+
+  if (token) {
+    sessionTokens.set(normalized, token);
+    writeStoredToken(normalized, token);
+  }
+
+  // Always scrub token from URL hash or legacy query string so it does not linger in history/UI
+  if (hashToken || queryToken) {
+    const cleanParams = new URLSearchParams(window.location.search);
+    cleanParams.delete('token');
+    const cleanQuery = cleanParams.toString();
+    const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}`;
+    try {
+      window.history.replaceState(null, '', cleanUrl);
+    } catch {
+      // Ignore history API restrictions
+    }
+  }
+
+  return token;
 }
 
 export function buildSessionUrl(
@@ -64,10 +143,13 @@ export function buildSessionUrl(
   const basePath = role === 'worker' ? '/worker' : '/';
   const params = new URLSearchParams();
   params.set('session', normalizeSessionId(sessionId));
-  if (accessToken) {
-    params.set('token', accessToken);
-  }
-  return `${basePath}?${params.toString()}`;
+  // Place capability token in URL fragment (#token=) rather than query string:
+  // fragments are never transmitted over HTTP (absent from proxy/hosting access logs)
+  // and never sent in Referer headers, and are scrubbed via history.replaceState on load.
+  const fragment = accessToken
+    ? `#token=${encodeURIComponent(accessToken)}`
+    : '';
+  return `${basePath}?${params.toString()}${fragment}`;
 }
 
 export async function createServerLiveSession(): Promise<{
@@ -79,6 +161,7 @@ export async function createServerLiveSession(): Promise<{
   const response = await fetch('/api/sessions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
     body: '{}',
   });
   if (!response.ok) {
@@ -90,8 +173,10 @@ export async function createServerLiveSession(): Promise<{
     instanceId: string;
     generation: number;
   };
-  sessionTokens.set(normalizeSessionId(data.sessionId), data.accessToken);
-  sessionBindings.set(normalizeSessionId(data.sessionId), {
+  const normalized = normalizeSessionId(data.sessionId);
+  sessionTokens.set(normalized, data.accessToken);
+  writeStoredToken(normalized, data.accessToken);
+  sessionBindings.set(normalized, {
     instanceId: data.instanceId,
     generation: data.generation,
   });
@@ -108,10 +193,11 @@ const sessionTokens = new Map<string, string>();
 
 function resolveToken(normalizedSessionId: string, explicitToken?: string | null): string | undefined {
   if (explicitToken && explicitToken.trim()) {
-    sessionTokens.set(normalizedSessionId, explicitToken.trim());
-    return explicitToken.trim();
+    const trimmed = explicitToken.trim();
+    sessionTokens.set(normalizedSessionId, trimmed);
+    return trimmed;
   }
-  return sessionTokens.get(normalizedSessionId);
+  return sessionTokens.get(normalizedSessionId) ?? readStoredToken(normalizedSessionId) ?? undefined;
 }
 
 function buildAuthHeaders(token?: string): Record<string, string> {
@@ -130,111 +216,188 @@ export function subscribeToLiveSession(
 
   let initialInstanceId: string | null = null;
   let closedByClient = false;
-  const eventsUrl = token
-    ? `/api/sessions/${encoded}/events?token=${encodeURIComponent(token)}`
-    : `/api/sessions/${encoded}/events`;
-  const source = new EventSource(eventsUrl);
+  let source: EventSource | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  source.addEventListener('open', () => {
-    handlers.onConnectionChange?.('connected');
-  });
-
-  source.addEventListener('snapshot', (event) => {
-    try {
-      const payload = JSON.parse((event as MessageEvent<string>).data) as {
-        instanceId?: string;
-        generation?: number;
-        messages: ConversationMessage[];
-      };
-      if (payload.instanceId) {
-        if (initialInstanceId && payload.instanceId !== initialInstanceId) {
-          closedByClient = true;
-          source.close();
-          handlers.onReset?.();
-          return;
-        }
-        initialInstanceId = payload.instanceId;
-        sessionBindings.set(normalized, {
-          instanceId: payload.instanceId,
-          generation: payload.generation ?? 1,
-        });
-      }
-      handlers.onConnectionChange?.('connected');
-      handlers.onSnapshot(payload.messages ?? []);
-    } catch {
-      // Ignore malformed SSE payload
-    }
-  });
-
-  source.addEventListener('message', (event) => {
-    try {
-      const payload = JSON.parse((event as MessageEvent<string>).data) as {
-        message: ConversationMessage;
-      };
-      if (payload.message) {
-        handlers.onMessage(payload.message);
-      }
-    } catch {
-      // Ignore malformed SSE payload
-    }
-  });
-
-  source.addEventListener('reset', (event) => {
-    try {
-      const payload = JSON.parse((event as MessageEvent<string>).data) as {
-        ended?: boolean;
-      };
-      if (payload?.ended) {
-        closedByClient = true;
-        source.close();
-      }
-    } catch {
-      // Ignore malformed payload
-    }
-    handlers.onReset?.();
-  });
-
-  source.addEventListener('error', () => {
+  const openEventSource = () => {
     if (closedByClient) return;
-    handlers.onConnectionChange?.('reconnecting');
+    // Never pass capability token in the EventSource URL; authentication uses the
+    // path-scoped HttpOnly cookie established by POST /api/sessions/:id/auth.
+    const nextSource = new EventSource(`/api/sessions/${encoded}/events`);
+    source = nextSource;
 
-    // Probe session status once if stream fails before initial snapshot (e.g. HTTP 403/410)
-    if (!initialInstanceId) {
-      void fetch(`/api/sessions/${encoded}/messages`, {
-        headers: buildAuthHeaders(token),
-      })
-        .then(async (resp) => {
-          if (closedByClient) return;
-          if (resp.status === 403 || resp.status === 401) {
+    nextSource.addEventListener('open', () => {
+      if (closedByClient) return;
+      handlers.onConnectionChange?.('connected');
+    });
+
+    nextSource.addEventListener('snapshot', (event) => {
+      if (closedByClient) return;
+      try {
+        const payload = JSON.parse((event as MessageEvent<string>).data) as {
+          instanceId?: string;
+          generation?: number;
+          messages: ConversationMessage[];
+        };
+        if (payload.instanceId) {
+          if (initialInstanceId && payload.instanceId !== initialInstanceId) {
             closedByClient = true;
-            source.close();
-            handlers.onUnauthorized?.();
-            return;
-          }
-          if (resp.status === 410) {
-            closedByClient = true;
-            source.close();
+            nextSource.close();
+            clearSessionToken(normalized);
             handlers.onReset?.();
             return;
           }
-          if (resp.ok) {
-            const data = (await resp.json()) as { ended?: boolean };
-            if (data.ended) {
-              closedByClient = true;
-              source.close();
-              handlers.onReset?.();
-            }
-          }
+          initialInstanceId = payload.instanceId;
+          sessionBindings.set(normalized, {
+            instanceId: payload.instanceId,
+            generation: payload.generation ?? 1,
+          });
+        }
+        handlers.onConnectionChange?.('connected');
+        handlers.onSnapshot(payload.messages ?? []);
+      } catch {
+        // Ignore malformed SSE payload
+      }
+    });
+
+    nextSource.addEventListener('message', (event) => {
+      if (closedByClient) return;
+      try {
+        const payload = JSON.parse((event as MessageEvent<string>).data) as {
+          message: ConversationMessage;
+        };
+        if (payload.message) {
+          handlers.onMessage(payload.message);
+        }
+      } catch {
+        // Ignore malformed SSE payload
+      }
+    });
+
+    nextSource.addEventListener('reset', (event) => {
+      if (closedByClient) return;
+      try {
+        const payload = JSON.parse((event as MessageEvent<string>).data) as {
+          ended?: boolean;
+        };
+        if (payload?.ended) {
+          closedByClient = true;
+          nextSource.close();
+        }
+      } catch {
+        // Ignore malformed payload
+      }
+      clearSessionToken(normalized);
+      handlers.onReset?.();
+    });
+
+    nextSource.addEventListener('error', () => {
+      if (closedByClient) return;
+      handlers.onConnectionChange?.('reconnecting');
+
+      // Probe session status once if stream fails before initial snapshot (e.g. HTTP 403/410)
+      if (!initialInstanceId) {
+        void fetch(`/api/sessions/${encoded}/messages`, {
+          headers: buildAuthHeaders(token),
+          credentials: 'same-origin',
         })
-        .catch(() => {
-          // Transient network error; allow EventSource to keep retrying
-        });
+          .then(async (resp) => {
+            if (closedByClient) return;
+            if (resp.status === 403 || resp.status === 401) {
+              closedByClient = true;
+              nextSource.close();
+              handlers.onUnauthorized?.();
+              return;
+            }
+            if (resp.status === 410) {
+              closedByClient = true;
+              nextSource.close();
+              clearSessionToken(normalized);
+              handlers.onReset?.();
+              return;
+            }
+            if (resp.ok) {
+              const data = (await resp.json()) as { ended?: boolean };
+              if (data.ended) {
+                closedByClient = true;
+                nextSource.close();
+                clearSessionToken(normalized);
+                handlers.onReset?.();
+              }
+            }
+          })
+          .catch(() => {
+            // Transient network error; allow EventSource to keep retrying
+          });
+      }
+    });
+  };
+
+  const establishCookieAndConnect = () => {
+    if (closedByClient) return;
+    if (!token) {
+      openEventSource();
+      return;
     }
-  });
+
+    void fetch(`/api/sessions/${encoded}/auth`, {
+      method: 'POST',
+      headers: buildAuthHeaders(token),
+      credentials: 'same-origin',
+    })
+      .then(async (resp) => {
+        if (closedByClient) return;
+        if (resp.status === 403 || resp.status === 401) {
+          closedByClient = true;
+          handlers.onUnauthorized?.();
+          return;
+        }
+        if (resp.status === 410) {
+          closedByClient = true;
+          clearSessionToken(normalized);
+          handlers.onReset?.();
+          return;
+        }
+        if (!resp.ok) {
+          handlers.onConnectionChange?.('reconnecting');
+          retryTimer = setTimeout(establishCookieAndConnect, 2000);
+          return;
+        }
+        try {
+          const data = (await resp.json()) as {
+            instanceId?: string;
+            generation?: number;
+          };
+          if (data.instanceId) {
+            sessionBindings.set(normalized, {
+              instanceId: data.instanceId,
+              generation: data.generation ?? 1,
+            });
+          }
+        } catch {
+          // Proceed to SSE snapshot even if JSON parse fails
+        }
+        openEventSource();
+      })
+      .catch(() => {
+        if (closedByClient) return;
+        handlers.onConnectionChange?.('reconnecting');
+        retryTimer = setTimeout(establishCookieAndConnect, 2000);
+      });
+  };
+
+  establishCookieAndConnect();
 
   return () => {
     closedByClient = true;
-    source.close();
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (source) {
+      source.close();
+      source = null;
+    }
   };
 }
 
@@ -319,10 +482,12 @@ export async function resetLiveSession(
   const response = await fetch(`/api/sessions/${encoded}/messages`, {
     method: 'DELETE',
     headers: buildAuthHeaders(token),
+    credentials: 'same-origin',
   });
   if (!response.ok) {
     throw new Error(`Reset failed with HTTP ${response.status}`);
   }
+  clearSessionToken(normalized);
 }
 
 function formatLocalTime(locale: Locale): string {

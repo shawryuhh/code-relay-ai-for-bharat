@@ -3,12 +3,16 @@ services:
     name: project-unheard-demo
     runtime: node
     plan: free
-    buildCommand: npm ci && VITE_PUBLIC_DEMO=true npm run build
+    buildCommand: npm ci --include=dev && VITE_PUBLIC_DEMO=true npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
+      - key: VITE_PUBLIC_DEMO
+        value: "true"
       - key: RELAY_HOST
         value: 0.0.0.0
       - key: RELAY_SERVE_STATIC

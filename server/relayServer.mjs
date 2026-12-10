@@ -80,6 +80,23 @@ const RATE_LIMIT_DELETE = Math.max(
   1,
   Number(process.env.RELAY_RATE_LIMIT_DELETE || 20),
 );
+// Defense-in-depth global (IP-independent) aggregate rate limits
+const GLOBAL_RATE_LIMIT_CREATE = Math.max(
+  RATE_LIMIT_CREATE,
+  Number(process.env.RELAY_GLOBAL_RATE_LIMIT_CREATE || 40),
+);
+const GLOBAL_RATE_LIMIT_CONNECT = Math.max(
+  RATE_LIMIT_CONNECT,
+  Number(process.env.RELAY_GLOBAL_RATE_LIMIT_CONNECT || 80),
+);
+const GLOBAL_RATE_LIMIT_WRITE = Math.max(
+  RATE_LIMIT_WRITE,
+  Number(process.env.RELAY_GLOBAL_RATE_LIMIT_WRITE || 200),
+);
+const GLOBAL_RATE_LIMIT_DELETE = Math.max(
+  RATE_LIMIT_DELETE,
+  Number(process.env.RELAY_GLOBAL_RATE_LIMIT_DELETE || 60),
+);
 const MAX_SSE_PER_IP = Math.max(
   1,
   Number(process.env.RELAY_MAX_SSE_PER_IP || 6),
@@ -184,14 +201,64 @@ function timingSafeTokenEqual(expected, presented) {
   return crypto.timingSafeEqual(a, b);
 }
 
-function extractPresentedToken(req, url) {
+function sessionCookieName(sessionId) {
+  return `unheard_sess_${sessionId.replace(/[^a-z0-9_]/g, '_')}`;
+}
+
+function parseCookies(headerValue) {
+  const out = new Map();
+  if (typeof headerValue !== 'string' || !headerValue) return out;
+  for (const part of headerValue.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const key = part.slice(0, eq).trim();
+    const val = part.slice(eq + 1).trim();
+    if (key) out.set(key, val);
+  }
+  return out;
+}
+
+function isSecureRequest(req) {
+  if (req.socket?.encrypted) return true;
+  if (TRUST_PROXY_MODE && isPrivateProxyIp(req.socket?.remoteAddress)) {
+    const proto = req.headers['x-forwarded-proto'];
+    if (typeof proto === 'string' && proto.split(',')[0].trim().toLowerCase() === 'https') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildSessionCookieHeader(req, sessionId, token, maxAgeSec) {
+  const name = sessionCookieName(sessionId);
+  const pathScope = `/api/sessions/${encodeURIComponent(sessionId)}`;
+  const parts = [
+    `${name}=${token}`,
+    'HttpOnly',
+    'SameSite=Strict',
+    `Path=${pathScope}`,
+    `Max-Age=${maxAgeSec}`,
+  ];
+  if (isSecureRequest(req)) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+/**
+ * Extract capability token ONLY from HTTP header (`X-Session-Token`) or the
+ * path-scoped HttpOnly cookie (`unheard_sess_<id>`). Never accepts `?token=` query
+ * strings on API endpoints so capability secrets cannot leak into HTTP access logs.
+ */
+function extractPresentedToken(req, sessionId) {
   const headerToken = req.headers['x-session-token'];
   if (typeof headerToken === 'string' && headerToken.trim()) {
     return headerToken.trim().slice(0, 128);
   }
-  const queryToken = url.searchParams.get('token');
-  if (typeof queryToken === 'string' && queryToken.trim()) {
-    return queryToken.trim().slice(0, 128);
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies.get(sessionCookieName(sessionId));
+  if (typeof cookieToken === 'string' && cookieToken.trim()) {
+    return cookieToken.trim().slice(0, 128);
   }
   return '';
 }
@@ -216,9 +283,11 @@ function isPrivateProxyIp(rawIp) {
 /**
  * Determine client IP safely without trusting arbitrary client-spoofed proxy headers.
  * - Default (RELAY_TRUST_PROXY unset): always uses socket.remoteAddress.
- * - Render mode (RELAY_TRUST_PROXY=render): only reads edge-overwritten headers when the
- *   direct TCP peer is a private/internal proxy IP, preferring True-Client-IP / CF-Connecting-IP,
- *   then right-indexed X-Forwarded-For hop.
+ * - Render mode (RELAY_TRUST_PROXY=render): only inspects proxy headers when the direct
+ *   TCP peer is a private/internal proxy IP. Prefers CF-Connecting-IP (overwritten by
+ *   Cloudflare edge on all Cloudflare-fronted Render traffic; intentionally does NOT trust
+ *   True-Client-IP, which is only overwritten on Cloudflare Enterprise plans), then falls
+ *   back to right-indexed X-Forwarded-For hop—never leftmost X-Forwarded-For.
  */
 function getClientIp(req) {
   const remote = req.socket?.remoteAddress || 'unknown';
@@ -229,12 +298,12 @@ function getClientIp(req) {
     return remote;
   }
   if (TRUST_PROXY_MODE === 'render') {
-    const edgeIp =
-      (typeof req.headers['true-client-ip'] === 'string' && req.headers['true-client-ip'].trim()) ||
-      (typeof req.headers['cf-connecting-ip'] === 'string' && req.headers['cf-connecting-ip'].trim()) ||
-      '';
-    if (edgeIp && net.isIP(edgeIp)) {
-      return edgeIp;
+    const cfIp =
+      typeof req.headers['cf-connecting-ip'] === 'string'
+        ? req.headers['cf-connecting-ip'].trim()
+        : '';
+    if (cfIp && net.isIP(cfIp)) {
+      return cfIp;
     }
   }
   const xff = req.headers['x-forwarded-for'];
@@ -251,17 +320,10 @@ function getClientIp(req) {
   return remote;
 }
 
-function checkRateLimit(bucket, ip, limit) {
-  const now = Date.now();
+function peekRateLimit(bucket, ip, limit, now) {
   const key = `${bucket}:${ip}`;
-  let timestamps = rateBuckets.get(key);
-  if (!timestamps) {
-    if (rateBuckets.size > 5000) {
-      pruneRateBuckets(now);
-    }
-    timestamps = [];
-    rateBuckets.set(key, timestamps);
-  }
+  const timestamps = rateBuckets.get(key);
+  if (!timestamps) return { allowed: true, retryAfterSec: 0 };
   const cutoff = now - RATE_WINDOW_MS;
   while (timestamps.length > 0 && timestamps[0] <= cutoff) {
     timestamps.shift();
@@ -273,7 +335,30 @@ function checkRateLimit(bucket, ip, limit) {
     );
     return { allowed: false, retryAfterSec };
   }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function recordRateHit(bucket, ip, now) {
+  const key = `${bucket}:${ip}`;
+  let timestamps = rateBuckets.get(key);
+  if (!timestamps) {
+    if (rateBuckets.size > 5000) {
+      pruneRateBuckets(now);
+    }
+    timestamps = [];
+    rateBuckets.set(key, timestamps);
+  }
   timestamps.push(now);
+}
+
+function checkRateLimitWithGlobal(bucket, ip, perIpLimit, globalLimit) {
+  const now = Date.now();
+  const perIp = peekRateLimit(bucket, ip, perIpLimit, now);
+  if (!perIp.allowed) return perIp;
+  const globalCheck = peekRateLimit(`global:${bucket}`, 'all', globalLimit, now);
+  if (!globalCheck.allowed) return globalCheck;
+  recordRateHit(bucket, ip, now);
+  recordRateHit(`global:${bucket}`, 'all', now);
   return { allowed: true, retryAfterSec: 0 };
 }
 
@@ -748,7 +833,12 @@ async function handleRequest(req, res) {
 
   // Server-minted session creation (mandatory creation path in PUBLIC_MODE; also works locally)
   if (req.method === 'POST' && pathname === '/api/sessions') {
-    const rl = checkRateLimit('create', clientIp, RATE_LIMIT_CREATE);
+    const rl = checkRateLimitWithGlobal(
+      'create',
+      clientIp,
+      RATE_LIMIT_CREATE,
+      GLOBAL_RATE_LIMIT_CREATE,
+    );
     if (!rl.allowed) {
       sendJson(
         req,
@@ -769,18 +859,32 @@ async function handleRequest(req, res) {
       return;
     }
 
-    sendJson(req, res, 201, {
-      ok: true,
-      sessionId: created.id,
-      accessToken: created.accessToken,
-      instanceId: created.instanceId,
-      generation: created.generation,
-    });
+    const cookieMaxAge = Math.max(60, Math.ceil(IDLE_TTL_MS / 1000));
+    sendJson(
+      req,
+      res,
+      201,
+      {
+        ok: true,
+        sessionId: created.id,
+        accessToken: created.accessToken,
+        instanceId: created.instanceId,
+        generation: created.generation,
+      },
+      {
+        'Set-Cookie': buildSessionCookieHeader(
+          req,
+          created.id,
+          created.accessToken,
+          cookieMaxAge,
+        ),
+      },
+    );
     return;
   }
 
   const sessionMatch = pathname.match(
-    /^\/api\/sessions\/([^/]+)\/(open|messages|events|visitor-locale)$/,
+    /^\/api\/sessions\/([^/]+)\/(auth|open|messages|events|visitor-locale)$/,
   );
 
   if (!sessionMatch) {
@@ -790,10 +894,19 @@ async function handleRequest(req, res) {
 
   const sessionId = normalizeSessionId(sessionMatch[1]);
   const resource = sessionMatch[2];
-  const presentedToken = extractPresentedToken(req, url);
+  const presentedToken = extractPresentedToken(req, sessionId);
 
   if (!sessionId) {
     sendJson(req, res, 400, { error: 'Valid session ID is required', code: 'invalid_session' });
+    return;
+  }
+
+  // Reject query-string tokens on API routes in public mode to prevent URL log leakage
+  if (PUBLIC_MODE && url.searchParams.has('token')) {
+    sendJson(req, res, 400, {
+      error: 'Capability tokens must be sent via X-Session-Token header or HttpOnly session cookie, not URL query strings.',
+      code: 'query_token_forbidden',
+    });
     return;
   }
 
@@ -820,7 +933,13 @@ async function handleRequest(req, res) {
         return;
       }
       if (req.method === 'DELETE' && resource === 'messages') {
-        sendJson(req, res, 200, { ok: true, sessionId, ended: true });
+        sendJson(
+          req,
+          res,
+          200,
+          { ok: true, sessionId, ended: true },
+          { 'Set-Cookie': buildSessionCookieHeader(req, sessionId, '', 0) },
+        );
         return;
       }
       if (req.method === 'GET' && resource === 'messages') {
@@ -843,9 +962,66 @@ async function handleRequest(req, res) {
     }
   }
 
-  // Clear and end conversation immediately (erases messages & blocks stale writes)
+  // Exchange X-Session-Token header for a path-scoped HttpOnly SSE cookie (zero tokens in URLs)
+  if (req.method === 'POST' && resource === 'auth') {
+    const rl = checkRateLimitWithGlobal(
+      'connect',
+      clientIp,
+      RATE_LIMIT_CONNECT,
+      GLOBAL_RATE_LIMIT_CONNECT,
+    );
+    if (!rl.allowed) {
+      sendJson(
+        req,
+        res,
+        429,
+        { error: 'Too many connection attempts. Please wait a moment.', code: 'rate_limited' },
+        { 'Retry-After': String(rl.retryAfterSec) },
+      );
+      return;
+    }
+    const active = getActiveSession(sessionId);
+    if (!active) {
+      sendJson(req, res, 410, {
+        error: 'This session is no longer active.',
+        code: 'session_ended',
+      });
+      return;
+    }
+    const cookieMaxAge = Math.max(60, Math.ceil(IDLE_TTL_MS / 1000));
+    const extra = active.accessToken
+      ? {
+          'Set-Cookie': buildSessionCookieHeader(
+            req,
+            sessionId,
+            active.accessToken,
+            cookieMaxAge,
+          ),
+        }
+      : {};
+    sendJson(
+      req,
+      res,
+      200,
+      {
+        ok: true,
+        sessionId: active.id,
+        instanceId: active.instanceId,
+        generation: active.generation,
+      },
+      extra,
+    );
+    return;
+  }
+
+  // Clear and end conversation immediately (erases messages, clears cookie & blocks stale writes)
   if (req.method === 'DELETE' && resource === 'messages') {
-    const rl = checkRateLimit('delete', clientIp, RATE_LIMIT_DELETE);
+    const rl = checkRateLimitWithGlobal(
+      'delete',
+      clientIp,
+      RATE_LIMIT_DELETE,
+      GLOBAL_RATE_LIMIT_DELETE,
+    );
     if (!rl.allowed) {
       sendJson(
         req,
@@ -857,7 +1033,13 @@ async function handleRequest(req, res) {
       return;
     }
     endAndEraseSession(sessionId);
-    sendJson(req, res, 200, { ok: true, sessionId, ended: true });
+    sendJson(
+      req,
+      res,
+      200,
+      { ok: true, sessionId, ended: true },
+      { 'Set-Cookie': buildSessionCookieHeader(req, sessionId, '', 0) },
+    );
     return;
   }
 
@@ -866,7 +1048,12 @@ async function handleRequest(req, res) {
     (req.method === 'POST' && resource === 'open') ||
     (req.method === 'GET' && resource === 'events')
   ) {
-    const rl = checkRateLimit('connect', clientIp, RATE_LIMIT_CONNECT);
+    const rl = checkRateLimitWithGlobal(
+      'connect',
+      clientIp,
+      RATE_LIMIT_CONNECT,
+      GLOBAL_RATE_LIMIT_CONNECT,
+    );
     if (!rl.allowed) {
       sendJson(
         req,
@@ -1008,9 +1195,14 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Rate limit write endpoints
+  // Rate limit write endpoints (both per-IP and global aggregate)
   if (req.method === 'POST' && (resource === 'messages' || resource === 'visitor-locale')) {
-    const rl = checkRateLimit('write', clientIp, RATE_LIMIT_WRITE);
+    const rl = checkRateLimitWithGlobal(
+      'write',
+      clientIp,
+      RATE_LIMIT_WRITE,
+      GLOBAL_RATE_LIMIT_WRITE,
+    );
     if (!rl.allowed) {
       sendJson(
         req,
