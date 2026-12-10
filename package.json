@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "start": "node server/relayServer.mjs",
+    "test": "node --test tests/translation.test.mjs tests/relay-security.test.mjs",
     "relay": "node server/relayServer.mjs",
     "relay:translation-fail": "node server/relayServer.mjs --translation-fail",
     "relay:external-translation": "node server/relayServer.mjs --translation-provider=mymemory"

@@ -3,12 +3,13 @@
 **Code Relay 5.0 — AI for Bharat | Governance & Public Services**
 
 > **Live Public Prototype:** **[https://unheard-demo.onrender.com](https://unheard-demo.onrender.com)**
-> Deployed on Render Free (`$0`) from [`feat/public-demo-deploy`](https://github.com/shawryuhh/code-relay-ai-for-bharat/tree/feat/public-demo-deploy) (live runtime verified at commit `638c620` across all 15 verification areas).
+> Deployed on Render Free (`$0`) from [`feat/public-demo-deploy`](https://github.com/shawryuhh/code-relay-ai-for-bharat/tree/feat/public-demo-deploy) (merged into `main` via [PR #2](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/2); live runtime verified across all 15 areas).
 
 Project Unheard is a calm, accessible web communication prototype that helps Deaf and hard-of-hearing visitors communicate directly with frontline support workers at public service desks (such as citizen service centres, municipal offices, welfare counters, and clinics) without relying on an accompanying third party to speak on their behalf.
 
 - **Local Experimental ISL Recognizer Docs:** [`server/include_isl/README.md`](server/include_isl/README.md)
-- **Public Deployment Guide:** [`docs/DEPLOY_RENDER.md`](https://github.com/shawryuhh/code-relay-ai-for-bharat/blob/feat/public-demo-deploy/docs/DEPLOY_RENDER.md)
+- **Public Deployment Guide:** [`docs/DEPLOY_RENDER.md`](docs/DEPLOY_RENDER.md)
+- **First-City Pilot, Cost Estimates & Scaling:** [`docs/PILOT_AND_SCALING.md`](docs/PILOT_AND_SCALING.md)
 
 ---
 
@@ -70,7 +71,7 @@ Project Unheard is built for two primary users working across separate screens:
 
 ### Hosted Security Controls & Branch Scope
 
-- **Branch alignment:** `main` contains the merged core application, offline translation, privacy lifecycle controls, `/practice` mode, and opt-in local INCLUDE recognizer. `feat/public-demo-deploy` layers the single-origin Render Free hardening (`render.yaml`, `docs/DEPLOY_RENDER.md`, `RELAY_PUBLIC_MODE=1`, `VITE_PUBLIC_DEMO=true`) currently serving `https://unheard-demo.onrender.com` (verified at `638c620`).
+- **Branch alignment:** `main` integrates the full core application, offline translation, privacy lifecycle controls, `/practice` mode, opt-in local INCLUDE recognizer ([PR #1](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/1)), and single-origin Render Free hardening ([PR #2](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/2), `render.yaml`, `docs/DEPLOY_RENDER.md`). `https://unheard-demo.onrender.com` runs live on Render Free from `feat/public-demo-deploy`.
 - **Hosted session capability tokens:** In public mode, sessions can only be created via `POST /api/sessions`, which mints a random `u-xxxx-xxxx-xxxx` code paired with a 128-bit `accessToken`. Pairing links pass the token in the `#token=` URL fragment (never sent in HTTP requests or access logs), scrub it immediately from the address bar via `history.replaceState()`, and exchange `X-Session-Token` via `POST /api/sessions/:id/auth` for a path-scoped `HttpOnly; SameSite=Strict; Secure` cookie for SSE. Any `/api/sessions/*` request containing `?token=` is rejected with `400 query_token_forbidden`, and predictable/unauthorized codes (such as `desk-1`) are rejected with `403`.
 - **HTTPS, security headers & trusted proxy limits:** Served over single-origin HTTPS with `Strict-Transport-Security`, HTML `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` (+ `<meta name="referrer" content="no-referrer">`), `Permissions-Policy: camera=(self), microphone=(), geolocation=()`, `Cross-Origin-Opener-Policy: same-origin`, no wildcard CORS, cross-origin `POST`/`DELETE` rejection (`403`), Render trusted-proxy extraction (`CF-Connecting-IP` + right-indexed `X-Forwarded-For`, ignoring client-spoofable `True-Client-IP`), and per-IP + IP-independent global rate limits.
 - **Enforced offline phrasebook-only translation:** `RELAY_PUBLIC_MODE=1` hard-forces `TRANSLATION_PROVIDER=none` inside `server/translation.mjs` regardless of environment variables or CLI flags (`0` outbound translation calls).
@@ -242,6 +243,16 @@ Tested against the hardened local INCLUDE pipeline without altering thresholds:
 - **Service-offline fallback:** When `server.py` is stopped, the UI displays *"Local sign recognition service is offline. Start it on port 8791, or use Type a message / Choose a card"*, while typed messages and prompt cards continue delivering live.
 - **Translation failure recovery:** Unlisted phrases or forced failures (`npm run relay:translation-fail`) still deliver the original text intact with distinct **"Received by desk"** (`डेस्क तक पहुँचा`) and **"Not translated"** notices—never misrepresenting translation failure as delivery failure.
 
+### Application Screenshots *(Fictional Test Messages Only)*
+
+| Visitor Screen (Live HTTPS · Hindi ↔ English & Offline Notice) | Support Worker Desk (Live HTTPS · Translation + Original) |
+| :---: | :---: |
+| ![Visitor screen showing fictional Hindi and English exchange with offline notice](docs/screenshots/visitor-hindi-exchange.png) | ![Support worker desk showing English translation, Hindi original, and reply](docs/screenshots/worker-desk-exchange.png) |
+
+| Sign Camera Privacy & Consent Gate (Local INCLUDE Mode) | Confirmed Clear & End Conversation (Live HTTPS Worker Desk) |
+| :---: | :---: |
+| ![Sign camera screen requiring explicit privacy consent before camera start](docs/screenshots/camera-consent-local-include.png) | ![Worker desk showing conversation cleared and ended with disabled input](docs/screenshots/session-cleared-worker.png) |
+
 ---
 
 ## 7. Privacy & Limitations
@@ -281,6 +292,15 @@ All figures below come from verified runs against the actual codebase, official 
 | **Independent held-out validation** *(disjoint unseen signs)* | 10 clips / 10 signs | 5 / 10 (`50.0%`) | 4 / 5 (`80.0%`; `night → morning` error) | 6 / 10 (`60.0%`) | `6.76 s` / `9.59 s` |
 | **Negative / stationary / OOV clips** | 10 clips | 1 / 10 accepted (`9/10` rejected) | N/A | `nonsign_clapping.webm` → `temple` (`0.8703`) | `> 6.76 s` invalid clip rejected in `0.043 s` |
 
+### Automated Portable Regression Tests (`npm test`)
+Run the zero-dependency Node.js regression suite locally (no Python, model checkpoint, or external network access required):
+
+```bash
+npm test
+```
+
+Covers [`tests/translation.test.mjs`](tests/translation.test.mjs) (offline phrasebook bidirectional matching, script detection, reverse aliases, `0` outbound `fetch()` calls, public-mode offline enforcement, forced failure) and [`tests/relay-security.test.mjs`](tests/relay-security.test.mjs) (explicit session open, retry deduplication, cross-session isolation, malformed URL `400`, stale retry `410` after tombstone expiry, public capability tokens, `400 query_token_forbidden`, `HttpOnly; SameSite=Strict; Secure` cookie SSE auth, payload/length/MIME limits, `True-Client-IP` spoofing rejection, and global aggregate `429` rate limiting).
+
 ### Application, Privacy & Live Deployment Verification
 - **Production builds (`npm ci --include=dev` under `NODE_ENV=production`):** Passed across all three build flags (`VITE_PUBLIC_DEMO=true`, `VITE_INCLUDE_LOCAL=true`, and default core build).
 - **Translation privacy spy:** Verified `0` outbound `fetch()` calls in default offline and `--translation-fail` modes.
@@ -297,7 +317,7 @@ All figures below come from verified runs against the actual codebase, official 
 | **Inclusive Access** | Throughout visitor intake (`/`) across literacy levels, language preferences, and input modalities. | Full English/Hindi interface toggle; visual quick-message cards with icons; manual text typing; optional sign camera; accessible `role="alert"` / `role="status"` announcements; zero-overflow mobile & desktop layouts. | Additional Indian regional languages, fluent community-reviewed phrasebooks, and continuous ISL / Deaf-led usability testing. |
 | **Low-Bandwidth & Offline** | At public service desks with unreliable connectivity or restricted government networks. | Core relay and Hindi–English phrasebook run 100% offline with zero database or external API calls; lightweight static bundle (`~143 kB` gzipped JS); local INCLUDE runs entirely on `127.0.0.1` without cloud GPU dependencies. | Self-hosted MediaPipe WASM/model bundles and PWA service-worker caching for intermittent networks. |
 | **Auditability & Human Oversight** | Before any message reaches a support worker, preventing mistranslations or AI false positives from causing harm. | Mandatory editable review step (`Draft — not sent yet`); zero auto-sending; original text always visible alongside translations; distinct delivery vs. translation failure notices; multi-signal AI abstention when tracking, motion, or raw score is weak. | Optional user-consented session export / case handoff ticket with explicit redaction controls. |
-| **Interoperability & Scale / Operations** | When integrating Unheard into existing desk workflows and operating safely across concurrent visitors. | Clean adapter interfaces (`SupportRelayAdapter`, `SignCameraAdapter`), standard HTTP/JSON + SSE endpoints, `/api/health` and `/include-local/health` probes, bounded session/message/SSE/concurrency limits, per-IP + global rate limiting, reproducible `render.yaml` & `scripts/start-demo.ps1`. | Horizontal pub/sub relay backing (e.g., Redis), queue/ticketing webhook integrations, and multi-desk staff routing. |
+| **Interoperability & Scale / Operations** | When integrating Unheard into existing desk workflows and operating safely across concurrent visitors. | Clean adapter interfaces (`SupportRelayAdapter`, `SignCameraAdapter`), standard HTTP/JSON + SSE endpoints, `/api/health` and `/include-local/health` probes, bounded session/message/SSE/concurrency limits, per-IP + global rate limiting, reproducible `render.yaml` & `scripts/start-demo.ps1`. | Horizontal pub/sub relay backing (e.g., Redis), queue/ticketing webhook integrations, and multi-desk staff routing. See **[`docs/PILOT_AND_SCALING.md`](docs/PILOT_AND_SCALING.md)** for our first-city pilot plan, cost estimates, and peak-day assumptions. |
 
 ---
 
