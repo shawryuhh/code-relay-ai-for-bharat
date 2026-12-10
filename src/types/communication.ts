@@ -97,6 +97,7 @@ export interface LiveRelaySubscriptionHandlers {
   onSnapshot: (messages: ConversationMessage[]) => void;
   onMessage: (message: ConversationMessage) => void;
   onReset?: () => void;
+  onUnauthorized?: () => void;
   onConnectionChange?: (state: 'connecting' | 'connected' | 'reconnecting') => void;
 }
 
@@ -108,6 +109,7 @@ export interface LiveRelaySubscriptionHandlers {
 export interface SupportRelayAdapter {
   mode?: 'mock' | 'live';
   sessionId?: string;
+  accessToken?: string;
   sendVisitorMessage(params: {
     text: string;
     locale: Locale;

@@ -6,6 +6,7 @@ import { LandmarkPractice } from './components/LandmarkPractice';
 
 import {
   createLiveRelayService,
+  extractAndScrubSessionToken,
   getSessionIdFromSearch,
 } from './services/liveRelayService';
 
@@ -21,9 +22,10 @@ const isWorkerRoute = normalizedPath === '/worker';
 const isPracticeRoute = normalizedPath === '/practice';
 
 const sessionId = getSessionIdFromSearch(window.location.search);
+const sessionToken = extractAndScrubSessionToken(sessionId);
 
 const visitorRelayAdapter = sessionId
-  ? createLiveRelayService(sessionId)
+  ? createLiveRelayService(sessionId, sessionToken)
   : resolveMockRelayFromSearch(window.location.search);
 
 createRoot(document.getElementById('root')!).render(
@@ -31,7 +33,7 @@ createRoot(document.getElementById('root')!).render(
     {isPracticeRoute ? (
       <LandmarkPractice />
     ) : isWorkerRoute ? (
-      <WorkerDesk sessionId={sessionId} />
+      <WorkerDesk sessionId={sessionId} sessionToken={sessionToken} />
     ) : (
       <App relayAdapter={visitorRelayAdapter} />
     )}

@@ -2257,3 +2257,26 @@ textarea {
   color: var(--indigo-600);
   line-height: 1.4;
 }
+
+/* Public hackathon demonstration banner & hosted camera scope card */
+.public-demo-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--lavender-100);
+  border: 1px solid var(--lavender-300);
+  color: var(--indigo-900);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.public-camera-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--ivory-canvas);
+  border: 1px solid var(--ivory-border);
+}

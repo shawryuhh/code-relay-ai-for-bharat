@@ -7,7 +7,9 @@ import { ReviewView } from './components/ReviewView';
 import { VISUAL_PROMPTS } from './data/prompts';
 import { TRANSLATIONS } from './data/translations';
 import {
+  buildSessionUrl,
   createClientMessageId,
+  createServerLiveSession,
   generateSecureSessionCode,
   normalizeSessionId,
   setLiveVisitorLocale,
@@ -79,6 +81,8 @@ function hydrateLiveSnapshot(
   return { messages, pendingIds };
 }
 
+const PUBLIC_DEMO_MODE = import.meta.env.VITE_PUBLIC_DEMO === 'true';
+
 export function App({
   relayAdapter = mockRelayService,
   cameraAdapter = mockSignCameraService,
@@ -100,6 +104,9 @@ export function App({
     () => relayAdapter.sessionId ?? generateSecureSessionCode(),
   );
   const [sessionEnded, setSessionEnded] = useState(false);
+  const [sessionUnauthorized, setSessionUnauthorized] = useState(false);
+  const [creatingSession, setCreatingSession] = useState(false);
+  const [sessionCreateError, setSessionCreateError] = useState(false);
   const [confirmingFooterClear, setConfirmingFooterClear] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
@@ -118,11 +125,11 @@ export function App({
 
   // Keep the relay informed of the visitor's reading language for reply translation
   useEffect(() => {
-    if (!liveSessionId) return;
-    setLiveVisitorLocale(liveSessionId, locale).catch(() => {
+    if (!liveSessionId || sessionEnded || sessionUnauthorized) return;
+    setLiveVisitorLocale(liveSessionId, locale, relayAdapter.accessToken).catch(() => {
       // Non-critical: the relay falls back to the language of the last visitor message
     });
-  }, [liveSessionId, locale]);
+  }, [liveSessionId, locale, relayAdapter.accessToken, sessionEnded, sessionUnauthorized]);
 
   // Subscribe to live session events when connected to the local relay backend
   useEffect(() => {
@@ -173,6 +180,17 @@ export function App({
         setStep('compose');
         setConfirmingFooterClear(false);
         setSessionEnded(true);
+      },
+      onUnauthorized() {
+        sessionEpochRef.current += 1;
+        isSendingRef.current = false;
+        setIsSending(false);
+        setMessages([]);
+        setPendingReplyIds([]);
+        setDraft(null);
+        setStep('compose');
+        setConfirmingFooterClear(false);
+        setSessionUnauthorized(true);
       },
     });
 
@@ -389,24 +407,39 @@ export function App({
     });
   }, [liveSessionId, relayAdapter]);
 
-  const handleStartNewRandomSession = useCallback(() => {
-    const nextCode = generateSecureSessionCode();
-    window.location.assign(`/?session=${encodeURIComponent(nextCode)}`);
+  const handleStartNewRandomSession = useCallback(async () => {
+    setSessionCreateError(false);
+    if (!PUBLIC_DEMO_MODE) {
+      const nextCode = generateSecureSessionCode();
+      window.location.assign(buildSessionUrl('visitor', nextCode));
+      return;
+    }
+    setCreatingSession(true);
+    try {
+      const created = await createServerLiveSession();
+      window.location.assign(
+        buildSessionUrl('visitor', created.sessionId, created.accessToken),
+      );
+    } catch {
+      setSessionCreateError(true);
+      setCreatingSession(false);
+    }
   }, []);
 
   const handleCopyWorkerLink = useCallback(async () => {
     if (!liveSessionId) return;
-    const workerUrl = `${window.location.origin}/worker?session=${encodeURIComponent(liveSessionId)}`;
+    const workerUrl = `${window.location.origin}${buildSessionUrl('worker', liveSessionId, relayAdapter.accessToken)}`;
     try {
       await navigator.clipboard?.writeText(workerUrl);
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 2500);
     } catch {
-      // Fallback if clipboard API is unavailable
-      setSessionCodeInput(liveSessionId);
-      setShowSessionForm(true);
+      if (!PUBLIC_DEMO_MODE) {
+        setSessionCodeInput(liveSessionId);
+        setShowSessionForm(true);
+      }
     }
-  }, [liveSessionId]);
+  }, [liveSessionId, relayAdapter.accessToken]);
 
   const handleFocusHandled = useCallback(() => {
     setFocusTarget('none');
@@ -441,22 +474,75 @@ export function App({
         />
 
         <main id="main-content" className="app-main" tabIndex={-1}>
-          {sessionEnded && liveSessionId && (
+          {PUBLIC_DEMO_MODE && (
+            <div className="public-demo-banner" role="note">
+              <span>
+                {locale === 'hi'
+                  ? 'सार्वजनिक हैकथॉन डेमो · कृपया केवल काल्पनिक जानकारी का उपयोग करें। संदेश केवल अस्थायी मेमोरी में रहते हैं और ऑफ़लाइन वाक्यांश-पुस्तिका से अनुवादित होते हैं।'
+                  : 'Public hackathon demonstration · Use fictional information only. Messages stay in temporary memory and translate offline via phrasebook only.'}
+              </span>
+            </div>
+          )}
+
+          {sessionUnauthorized && liveSessionId && (
+            <div className="panel confirm-clear-bar fade-in" role="alert">
+              <p className="confirm-clear-text">
+                {locale === 'hi'
+                  ? 'यह सार्वजनिक सत्र लिंक अमान्य है, समाप्त हो गया है, या इसका सुरक्षा टोकन अधूरा है। नया लाइव सत्र शुरू करें।'
+                  : 'This public session link is invalid, expired, or missing its pairing token. Start a new live session to pair a visitor and support worker.'}
+              </p>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={creatingSession}
+                  onClick={() => void handleStartNewRandomSession()}
+                >
+                  <span>
+                    {creatingSession
+                      ? locale === 'hi'
+                        ? 'सत्र बन रहा है…'
+                        : 'Starting session…'
+                      : t.exchange.startNewSessionButton}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {sessionCreateError && (
+            <div className="panel confirm-clear-bar fade-in" role="alert">
+              <p className="confirm-clear-text">
+                {locale === 'hi'
+                  ? 'नया लाइव सत्र अभी शुरू नहीं हो सका। कृपया थोड़ी देर बाद दोबारा कोशिश करें।'
+                  : 'Could not start a new live session right now. Please wait a moment and try again.'}
+              </p>
+            </div>
+          )}
+
+          {sessionEnded && liveSessionId && !sessionUnauthorized && (
             <div className="panel session-ended-banner fade-in" role="status">
               <p className="session-ended-text">{t.exchange.sessionEndedNotice}</p>
               <div className="action-row">
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  onClick={handleStartNewRandomSession}
+                  disabled={creatingSession}
+                  onClick={() => void handleStartNewRandomSession()}
                 >
-                  <span>{t.exchange.startNewSessionButton}</span>
+                  <span>
+                    {creatingSession
+                      ? locale === 'hi'
+                        ? 'सत्र बन रहा है…'
+                        : 'Starting session…'
+                      : t.exchange.startNewSessionButton}
+                  </span>
                 </button>
               </div>
             </div>
           )}
 
-          {step === 'compose' && !sessionEnded && (
+          {step === 'compose' && !sessionEnded && !sessionUnauthorized && (
             <ComposeView
               locale={locale}
               t={t}
@@ -472,7 +558,7 @@ export function App({
             />
           )}
 
-          {step === 'review' && draft && (
+          {step === 'review' && draft && !sessionEnded && !sessionUnauthorized && (
             <ReviewView
               t={t}
               draft={draft}
@@ -508,7 +594,7 @@ export function App({
             />
           )}
 
-          {step === 'exchange' && !sessionEnded && (
+          {step === 'exchange' && !sessionEnded && !sessionUnauthorized && (
             <MessageExchange
               t={t}
               locale={locale}
@@ -531,7 +617,7 @@ export function App({
             />
           )}
 
-          {step === 'camera' && !sessionEnded && (
+          {step === 'camera' && !sessionEnded && !sessionUnauthorized && (
             <CameraSignDemo
               locale={locale}
               t={t}
@@ -588,23 +674,30 @@ export function App({
           )}
 
           <div className="footer-session-controls">
-            {!showSessionForm ? (
+            {!showSessionForm || PUBLIC_DEMO_MODE ? (
               <div className="footer-session-links">
+                {!PUBLIC_DEMO_MODE && (
+                  <button
+                    type="button"
+                    className="footer-link-btn"
+                    onClick={() => setShowSessionForm(true)}
+                  >
+                    {t.session.joinToggle}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="footer-link-btn"
-                  onClick={() => setShowSessionForm(true)}
+                  disabled={creatingSession}
+                  onClick={() => void handleStartNewRandomSession()}
                 >
-                  {t.session.joinToggle}
+                  {creatingSession
+                    ? locale === 'hi'
+                      ? 'सत्र बन रहा है…'
+                      : 'Starting session…'
+                    : t.session.newRandomButton}
                 </button>
-                <button
-                  type="button"
-                  className="footer-link-btn"
-                  onClick={handleStartNewRandomSession}
-                >
-                  {t.session.newRandomButton}
-                </button>
-                {liveSessionId && !sessionEnded && (
+                {liveSessionId && !sessionEnded && !sessionUnauthorized && (
                   <>
                     <button
                       type="button"
