@@ -2,7 +2,7 @@
 
 AI for Bharat · Web2 · Governance & Public Services
 
-The integrated prototype is on [main](https://github.com/shawryuhh/code-relay-ai-for-bharat/tree/main) after [PR #1](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/1) merged at `51b006c`. Use the [local prototype setup](https://github.com/shawryuhh/code-relay-ai-for-bharat/blob/main/README.md#local-development--previewing-states) for rehearsal. Add the public demo URL when Shaurya confirms it works for judges.
+The integrated prototype is on [main](https://github.com/shawryuhh/code-relay-ai-for-bharat/tree/main) after [PR #1](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/1) (`51b006c`) and [PR #2](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/2) merged. Use the [local prototype setup](https://github.com/shawryuhh/code-relay-ai-for-bharat/blob/main/README.md#5-quick-start) for local INCLUDE rehearsal, and share the live hosted core prototype at **[https://unheard-demo.onrender.com](https://unheard-demo.onrender.com)** for judges (Render Free may take ~30–50 seconds to wake after inactivity; hosted mode provides browser hand-landmark tracking while full 263-word INCLUDE inference runs locally).
 
 ## Pitch deck guide
 
@@ -28,7 +28,7 @@ The integrated prototype is on [main](https://github.com/shawryuhh/code-relay-ai
 | Review and fallback | A selected sign suggestion opens an editable draft. Only explicit Send delivers a visitor message. Text and visual cards remain available without camera consent. The interpreter card asks the worker to arrange human help. |
 | Camera consent and clips | An English/Hindi consent notice requires opt-in before the camera starts or the visitor records or uploads a clip. Withdrawing consent stops the camera, discards unfinished recordings and cancels the browser request. Local inference already underway may finish before its temporary clip is removed. |
 | Session lifecycle | Either screen can confirm **Clear & end conversation**. This clears messages from both screens and relay memory, stops an active visitor camera and prevents stale sends from restoring that session. The in-memory relay caps sessions and messages and expires disconnected idle sessions after 30 minutes by default. |
-| Pairing and access limits | Random codes pair the visitor and worker. They do not provide identity verification, role-based access control or transport security. Use fictional messages for the demo. |
+| Pairing and access limits | In local rehearsal, random session codes (`u-xxxx-xxxx-xxxx`) pair visitor and worker on `localhost` without TLS. In the hosted public prototype (`https://unheard-demo.onrender.com`), pairing runs over HTTPS using server-minted 128-bit capability links (`#token=` scrubbed from the address bar and exchanged for `HttpOnly; SameSite=Strict; Secure` cookies) with predictable codes rejected. Neither replaces production identity verification or role-based access control. Use fictional messages for the demo. |
 | Evidence | [Merged PR #1](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/1) reports both production builds and local regressions passed, including offline translation and original-text delivery on failure, sign-to-draft review, recognition abstention and visual-card recovery, consent withdrawal, and session cleanup. On the small held-out clip set, the recognizer returned a suggestion for 5 of 10 clips and got 4 of those 5 right. |
 
 ## Demo script (2 minutes 50 seconds)
@@ -55,4 +55,4 @@ Use the final `main` build. Start the default offline relay and follow the [loca
 - [ ] Confirm permission to show the selected sign clip. Check the expected suggestion with Sakshi and keep both clips ready locally.
 - [ ] Use `npm run relay:translation-fail` in a separate rehearsal if needed to show that the original is delivered with a notice. The stationary-clip path is the failure in the main recording.
 - [ ] Check the team’s registered submission portal for the official slide template, Agent Card fields and upload format. The prepared pitch has seven slides.
-- [ ] Recheck the prototype link from a judge’s perspective once Shaurya shares the hosted URL.
+- [x] Recheck the live public prototype link (`https://unheard-demo.onrender.com`) from a judge’s perspective (all 15 live verification areas passed; allow ~30–50 s if Render Free is waking from idle).
