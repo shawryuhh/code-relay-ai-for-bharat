@@ -16,14 +16,16 @@
  * failure path can be shown on stage.
  */
 
+const PUBLIC_MODE =
+  process.env.RELAY_PUBLIC_MODE === '1' ||
+  process.env.RELAY_PUBLIC_MODE === 'true';
 const providerFlag = process.argv
   .find((arg) => arg.startsWith('--translation-provider='))
   ?.split('=')[1];
-const PROVIDER = (
-  providerFlag ||
-  process.env.TRANSLATION_PROVIDER ||
-  'none'
-).toLowerCase();
+// In public mode, external translation is hard-disabled regardless of env or CLI flags.
+const PROVIDER = PUBLIC_MODE
+  ? 'none'
+  : (providerFlag || process.env.TRANSLATION_PROVIDER || 'none').toLowerCase();
 const GOOGLE_KEY = process.env.GOOGLE_TRANSLATE_API_KEY || '';
 const FORCE_FAIL =
   process.env.TRANSLATION_FORCE_FAIL === '1' ||
@@ -224,6 +226,9 @@ export async function translateMessage(text, sourceLocale, targetLocale) {
 
 export function describeTranslationSetup() {
   if (FORCE_FAIL) return 'FORCED FAILURE (demo mode)';
+  if (PUBLIC_MODE) {
+    return 'phrasebook only (offline enforced in public mode; no messages sent to external services)';
+  }
   if (!MACHINE_PROVIDERS[PROVIDER]) {
     return 'phrasebook only (offline, no messages sent to external services)';
   }
