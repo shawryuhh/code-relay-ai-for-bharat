@@ -32,6 +32,7 @@ interface CameraSignDemoProps {
 }
 
 const INCLUDE_LOCAL_ENABLED = import.meta.env.VITE_INCLUDE_LOCAL === 'true';
+const PUBLIC_DEMO_MODE = import.meta.env.VITE_PUBLIC_DEMO === 'true';
 
 export function CameraSignDemo({
   locale,
@@ -357,6 +358,15 @@ export function CameraSignDemo({
                   : 'Experimental local ISL'}
               </span>
             </span>
+          ) : PUBLIC_DEMO_MODE ? (
+            <span className="demo-chip">
+              <CameraIcon className="icon icon-sm" />
+              <span>
+                {locale === 'hi'
+                  ? 'होस्टेड प्रीव्यू · हाथ ट्रैकिंग'
+                  : 'Hosted preview · Hand tracking'}
+              </span>
+            </span>
           ) : (
             <span className="demo-chip">
               <CameraIcon className="icon icon-sm" />
@@ -375,7 +385,11 @@ export function CameraSignDemo({
             ? locale === 'hi'
               ? 'साइन कैमरा · स्थानीय पहचान'
               : 'Sign camera · Local recognition'
-            : t.camera.heading}
+            : PUBLIC_DEMO_MODE
+              ? locale === 'hi'
+                ? 'साइन कैमरा · हाथ ट्रैकिंग प्रीव्यू'
+                : 'Sign camera · Hand-tracking preview'
+              : t.camera.heading}
         </h1>
 
         <section
@@ -565,6 +579,43 @@ export function CameraSignDemo({
             onType={onContinueWithText}
             onPrompts={onContinueWithPrompts}
           />
+        ) : PUBLIC_DEMO_MODE ? (
+          <section
+            className="public-camera-notice"
+            aria-labelledby="public-camera-scope-heading"
+          >
+            <h2
+              id="public-camera-scope-heading"
+              className="privacy-consent-title"
+            >
+              {locale === 'hi'
+                ? 'स्थानीय AI साइन पहचान (होस्टेड संस्करण में उपलब्ध नहीं)'
+                : 'Local AI sign recognition (not hosted in this web preview)'}
+            </h2>
+            <p className="local-sign-lead">
+              {locale === 'hi'
+                ? 'वास्तविक INCLUDE ISL साइन पहचान स्थानीय CPU पर चलती है और हमारे रिकॉर्डेड डेमो वीडियो में दिखाई गई है। इस निःशुल्क होस्टेड संस्करण में लाइव ब्राउज़र हाथ-ट्रैकिंग प्रीव्यू, गोपनीयता सहमति, त्वरित कार्ड, संदेश लेखन और लाइव डेस्क अनुवाद पूरी तरह काम करते हैं।'
+                : 'Real INCLUDE ISL sign recognition runs on local CPU and is demonstrated in our recorded video—it is unavailable on this free hosted web server. Live browser hand-tracking preview, privacy consent, quick cards, manual typing, and two-way translated desk relay all work live here.'}
+            </p>
+            <div className="local-sign-fallbacks">
+              <button
+                type="button"
+                className="btn btn-primary btn-grow"
+                onClick={onContinueWithPrompts}
+              >
+                <CardsIcon className="icon" />
+                <span>{t.camera.choosePromptButton}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-grow"
+                onClick={onContinueWithText}
+              >
+                <KeyboardIcon className="icon" />
+                <span>{t.camera.typeOwnButton}</span>
+              </button>
+            </div>
+          </section>
         ) : (
           <>
             <p className="practice-helper-note">
