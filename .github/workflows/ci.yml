@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --include=dev
+
+      - name: Run portable regression tests
+        run: npm test
+
+      - name: Build core bundle
+        run: npm run build
+
+      - name: Build local INCLUDE bundle
+        env:
+          VITE_INCLUDE_LOCAL: "true"
+        run: npm run build
+
+      - name: Build public demo bundle
+        env:
+          VITE_PUBLIC_DEMO: "true"
+        run: npm run build

@@ -260,25 +260,55 @@ test('public mode enforces capability tokens, zero query tokens, HttpOnly Secure
       });
       if (r.status === 429) {
         hitPerIp429 = true;
+        assert.ok(r.headers.get('retry-after'), '429 response must include Retry-After');
         break;
       }
     }
     assert.equal(hitPerIp429, true, 'Rotating True-Client-IP must not bypass per-IP rate limit');
+  } finally {
+    relay.stop();
+  }
+});
 
-    // Rotating CF-Connecting-IP still hits global IP-independent aggregate rate limit
-    let hitGlobal429 = false;
-    for (let i = 0; i < 10; i += 1) {
+test('isolated global rate limiter rejects a fresh IP with 429 once global quota is exhausted below every per-IP limit', async () => {
+  // Fresh relay with per-IP limit = 3 and global limit = 5.
+  // No single IP ever reaches its per-IP limit of 3; the 6th request comes from a brand-new IP.
+  const relay = await startRelay({
+    NODE_ENV: 'production',
+    RELAY_PUBLIC_MODE: '1',
+    RELAY_SERVE_STATIC: '0',
+    RELAY_TRUST_PROXY: 'render',
+    RELAY_RATE_LIMIT_CREATE: '3',
+    RELAY_GLOBAL_RATE_LIMIT_CREATE: '5',
+  });
+
+  try {
+    const allowedIps = [
+      '198.51.100.1',
+      '198.51.100.1', // 2nd from .1 (< per-IP cap 3)
+      '198.51.100.2',
+      '198.51.100.2', // 2nd from .2 (< per-IP cap 3)
+      '198.51.100.3', // 1st from .3 (< per-IP cap 3; global count now = 5)
+    ];
+
+    for (const ip of allowedIps) {
       const r = await fetch(`${relay.base}/api/sessions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': `198.51.100.${20 + i}` },
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
         body: '{}',
       });
-      if (r.status === 429) {
-        hitGlobal429 = true;
-        break;
-      }
+      assert.equal(r.status, 201, `Expected 201 before global limit reached for ${ip}, got ${r.status}`);
     }
-    assert.equal(hitGlobal429, true, 'Global aggregate rate limit must enforce 429 under IP rotation');
+
+    // 6th request from a brand-new IP (0 prior hits): can ONLY be rejected by the global limiter
+    const blocked = await fetch(`${relay.base}/api/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.4' },
+      body: '{}',
+    });
+    assert.equal(blocked.status, 429, `Expected global 429 for brand-new IP, got ${blocked.status}`);
+    assert.ok(blocked.headers.get('retry-after'), 'Global 429 must include Retry-After');
+    assert.equal((await blocked.json()).code, 'rate_limited');
   } finally {
     relay.stop();
   }

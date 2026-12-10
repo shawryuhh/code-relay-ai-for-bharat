@@ -9,7 +9,7 @@ This document outlines a realistic first-city pilot and staged scaling path for 
 | Capability | Status Today (Verified Prototype) | Required Before Real-Citizen Pilot (Future Scope) |
 | --- | --- | --- |
 | Visitor (`/`) & Worker (`/worker`) bilingual UI | **Implemented & live** (`https://unheard-demo.onrender.com`) | Deaf-community usability testing across literacy levels |
-| In-memory Node.js SSE relay & Clear & end | **Implemented & verified** (`100` sessions, `150` SSE cap, `30 min` idle expiry) | Institutional retention policy & formal privacy DPIA |
+| In-memory Node.js SSE relay & Clear & end | **Implemented & functionally verified** (configured caps: `100` sessions, `150` SSE streams, `30 min` idle expiry) | Sustained multi-user load testing, institutional retention policy & formal privacy DPIA |
 | Offline-default Hindi–English phrasebook | **Implemented & enforced** (`0` outbound calls; demo lines reviewed) | Full fluent review + regional languages (Marathi, Tamil, Bengali, etc.) |
 | Session isolation & pairing | **Implemented** (server-minted `#token=` + `HttpOnly; SameSite=Strict; Secure` cookie) | **Staff authentication / SSO & RBAC** (replacing bearer pairing links) |
 | Static assets & MediaPipe hand overlay | **Implemented** (public CDNs with CSP + `no-referrer`) | **Self-hosted fonts & MediaPipe WASM/models** for restricted gov networks |
@@ -26,8 +26,9 @@ This document outlines a realistic first-city pilot and staged scaling path for 
   - `15–25` assisted communication sessions per desk per day → **`150–250` sessions/day** city-wide.
   - Peak-hour concurrency (10:30 AM – 1:00 PM): **`10–15` simultaneous active sessions** (`20–30` concurrent SSE streams; 2 tabs per session).
   - Average payload: `~15–25` short text messages/session (`< 4 KB` per session) → **`< 100 KB` active conversation memory** at peak.
-- **Comparison with measured prototype capacity:**
-  - Measured single-process Node.js relay already enforces `100` concurrent sessions (`100` messages/session), `150` global SSE connections, `8 KB` max JSON body, and per-IP + global sliding-window rate limits on `< 80 MB` RAM—providing **~5–7× headroom** over the estimated 10-desk peak on one small container.
+- **Configured software limits vs. measured load capacity:**
+  - The single-process Node.js relay enforces **configured software limits** of `100` concurrent sessions (`100` messages/session), `150` global SSE connections, `8 KB` max JSON body, and per-IP + global sliding-window rate limits.
+  - Those configured ceilings sit above the estimated 10-desk concurrency target (`10–15` sessions / `20–30` SSE streams), **but they are protective configuration bounds—not measured production load capacity**. No multi-user stress or soak benchmark has been run against Render Free or a production VM; sustained concurrent load testing on target pilot hardware is required before a live citizen rollout.
 
 ---
 
