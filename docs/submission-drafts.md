@@ -8,13 +8,16 @@ The integrated prototype is on [main](https://github.com/shawryuhh/code-relay-ai
 
 | Slide | Presenter cue |
 | --- | --- |
-| 1. Project Unheard | Introduce the visitor and worker roles. The cover links to the prototype setup. |
-| 2. A visitor needs to speak in private | Explain the fictional visitor’s request before describing the tool. |
-| 3. The visitor decides what to send | Show that the worker receives the message only after the visitor reviews and confirms it. |
-| 4. Live demo and failure recovery | Show the complete offline Hindi–English exchange, a sign suggestion, and the stationary-clip test that returns no suggestions. |
-| 5. Translation and recognition limits | Explain the offline phrasebook, original-text delivery and the fixed 263-word ISL vocabulary. |
-| 6. Camera consent and session privacy | Explain camera opt-in and withdrawal, ending the session, and the limits of random pairing codes. |
-| 7. Start with the first request | Close with the visitor’s ability to choose a format, review a message and continue if recognition fails. |
+| 1. Project Unheard | Introduce the support-centre scenario. The cover links to the public prototype. |
+| 2. Problem statement | Explain why asking to speak privately can be hard at the first point of contact. |
+| 3. Product idea | Show how the visitor chooses an input, reviews a draft and exchanges messages with the worker. |
+| 4. How unique is it? | Compare the support-desk flow with written notes, translation apps and interpreter assistance. |
+| 5. Pillar map | Explain where consent, inclusive access, offline behavior and human oversight apply. |
+| 6. Prototype and failure drill | Show the bilingual exchange, sign-to-draft review and stationary-clip recovery. Explain the translation and interrupted-send failures. |
+| 7. Tech stack | Explain the web UI, relay, offline phrasebook and optional local INCLUDE model. |
+| 8. Privacy and safeguards | Explain camera consent, session cleanup and the limits of hosted pairing. |
+| 9. Feasibility and pilot | Explain the proposed first desk, test data, 10-desk planning estimates and rollout checks. |
+| 10. Team members | Introduce the lead and team. |
 
 ## Agent Card
 
@@ -33,16 +36,18 @@ The integrated prototype is on [main](https://github.com/shawryuhh/code-relay-ai
 
 ## Demo script (2 minutes 50 seconds)
 
-Use the final `main` build. Start the default offline relay and follow the [local INCLUDE setup](https://github.com/shawryuhh/code-relay-ai-for-bharat/blob/main/server/include_isl/README.md) with `VITE_INCLUDE_LOCAL=true`. Open the visitor and worker screens using the same fresh random session code. Have the approved `MVI_9289.MOV` and the stationary failure clip available locally. Rehearse both on the recording machine. The script leaves 10 seconds below the team’s reported three-minute cap.
+Use the final `main` build. Start the default offline relay and follow the [local INCLUDE setup](https://github.com/shawryuhh/code-relay-ai-for-bharat/blob/main/server/include_isl/README.md) with `VITE_INCLUDE_LOCAL=true`. Open the visitor and worker screens using the same fresh random session code. Have the approved `MVI_9289.MOV` and `stationary_mid_sign.mp4` available locally. Rehearse both on the recording machine. The script leaves 10 seconds below the team’s reported three-minute cap.
 
 | Time | On screen | What to say |
 | --- | --- | --- |
-| 0:00–0:12 | Show the visitor and worker tabs. | “A Deaf visitor at a support centre wants to speak with the worker without her companion present.” |
-| 0:12–0:43 | Switch the visitor screen to Hindi. Type “मुझे आपसे अकेले में बात करनी है।” Open review, show the editable draft, then press **Send**. Show the worker’s English translation and Hindi original. | “She decides what to share. The worker receives the request only after she confirms it.” |
-| 0:43–1:05 | The worker types “Of course. Can we talk in a separate room?” and sends it. Show “ज़रूर। क्या हम किसी अलग कमरे में बात करें?” with the English original on the visitor screen. | “She reads the reply in Hindi. Both sides can see the original. These phrases translate offline.” |
-| 1:05–1:45 | Open **Sign camera**. Show the privacy notice and opt in. Choose `MVI_9289.MOV`. Select the expected suggestion, show that the draft is editable, and leave it unsent. | “Camera use is optional. This experimental model suggests isolated words. She can review and edit the draft before sending.” |
-| 1:45–2:32 | Return to sign input and upload the stationary test clip. Wait for the actual no-suggestions result. Show the worker thread stayed unchanged. Choose **Choose a card**, select the interpreter request, review it, send it and show it at the worker desk. | “This time there’s no suggestion and the system sends nothing. She can still use a card to ask for an interpreter.” |
-| 2:32–2:50 | Confirm **Clear & end conversation** from either screen. Show the two screens reset. | “Either participant can clear and end the conversation. The pairing code connects the screens and has limited security.” |
+| 0:00–0:17 | Show the cover slide, then open the visitor tab. | “Hi, I’m Aanya. Our team built Project Unheard to help visitors communicate with support workers. In this demo, a Deaf visitor wants to speak in private. I’ll show how she makes that request and chooses what to share.” |
+| 0:17–0:45 | Switch the visitor screen to Hindi. Type “मुझे आपसे अकेले में बात करनी है।” Open review, show the editable draft, then press **Send**. Show the worker’s English translation and Hindi original. | “She decides what to share. The worker receives the request only after she confirms it.” |
+| 0:45–1:06 | The worker types “Of course. Can we talk in a separate room?” and sends it. Show “ज़रूर। क्या हम किसी अलग कमरे में बात करें?” with the English original on the visitor screen. | “She reads the reply in Hindi. Both sides can see the original. These phrases translate offline.” |
+| 1:06–1:46 | Open **Sign camera**. Show the privacy notice and opt in. Choose `MVI_9289.MOV`. Select the expected suggestion, show that the draft is editable, and leave it unsent. | “Camera use is optional. This experimental model suggests isolated words. She can review and edit the draft before sending.” |
+| 1:46–2:33 | Return to sign input and upload `stationary_mid_sign.mp4`. Wait for the actual no-suggestions result. Show the worker thread stayed unchanged. Choose **Choose a card**, select the interpreter request, review it, send it and show it at the worker desk. | “This time there’s no suggestion and the system sends nothing. She can still use a card to ask for an interpreter.” |
+| 2:33–2:50 | Confirm **Clear & end conversation** from either screen. Show the two screens reset. | “Either participant can clear and end the conversation. The pairing code connects the screens and has limited security.” |
+
+**Recording credit:** `stationary_mid_sign.mp4` is adapted from [AI4Bharat INCLUDE](https://huggingface.co/datasets/ai4bharat/INCLUDE) (Sridhar et al., 2020), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Show this credit in the recording or its credits.
 
 ### Exact wording and recording checks
 
@@ -54,5 +59,5 @@ Use the final `main` build. Start the default offline relay and follow the [loca
 - [ ] Time the complete run. Keep the actual stationary-clip rejection and card recovery in the recording.
 - [ ] Confirm permission to show the selected sign clip. Check the expected suggestion with Sakshi and keep both clips ready locally.
 - [ ] Use `npm run relay:translation-fail` in a separate rehearsal if needed to show that the original is delivered with a notice. The stationary-clip path is the failure in the main recording.
-- [ ] Check the team’s registered submission portal for the official slide template, Agent Card fields and upload format. The prepared pitch has seven slides.
+- [ ] Export the 10-slide official-template pitch as a PDF under 10 MB. Fill all 13 fields on the official one-page Agent Card template. Add the final recording link before submitting.
 - [x] Recheck the live public prototype link (`https://unheard-demo.onrender.com`) from a judge’s perspective (all 15 live verification areas passed; allow ~30–50 s if Render Free is waking from idle).
