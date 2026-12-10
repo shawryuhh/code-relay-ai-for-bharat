@@ -8,18 +8,39 @@ import {
 
 const HOST = process.env.RELAY_HOST || '127.0.0.1';
 const PORT = Number(process.env.RELAY_PORT || 8787);
+const MAX_SESSIONS = Math.max(2, Number(process.env.RELAY_MAX_SESSIONS || 100));
+const MAX_MESSAGES_PER_SESSION = Math.max(
+  10,
+  Number(process.env.RELAY_MAX_MESSAGES_PER_SESSION || 200),
+);
+const IDLE_TTL_MS = Math.max(
+  1000,
+  Number(process.env.RELAY_SESSION_IDLE_TTL_MS || 30 * 60 * 1000),
+);
+const ENDED_TOMBSTONE_TTL_MS = Math.max(
+  1000,
+  Number(process.env.RELAY_ENDED_TOMBSTONE_TTL_MS || 15 * 60 * 1000),
+);
+const MAX_ENDED_TOMBSTONES = Math.max(MAX_SESSIONS * 4, 400);
 
 /**
- * In-memory session store:
+ * In-memory session store (volatile RAM only; nothing written to disk):
  * sessionId -> {
  *   id: string,
+ *   generation: number,
+ *   createdAt: number,
+ *   lastActivityAt: number,
+ *   ended: boolean,
  *   messages: RelayMessage[],
  *   seenClientMessageIds: Map<string, RelayMessage>,
  *   subscribers: Set<http.ServerResponse>,
- *   visitorLocale: 'en' | 'hi',   // language worker replies are translated into
+ *   visitorLocale: 'en' | 'hi',
+ *   visitorLocaleExplicit: boolean,
  * }
  */
 const sessions = new Map();
+/** Ended session tombstones: sessionId -> endedAt (blocks stale async ops from recreating ended sessions). */
+const endedSessions = new Map();
 let sequence = 0;
 
 function normalizeSessionId(raw) {
@@ -36,18 +57,113 @@ function normalizeSessionId(raw) {
     .slice(0, 40);
 }
 
-function getOrCreateSession(sessionId) {
-  if (!sessions.has(sessionId)) {
-    sessions.set(sessionId, {
-      id: sessionId,
-      messages: [],
-      seenClientMessageIds: new Map(),
-      subscribers: new Set(),
-      visitorLocale: 'en',
-      visitorLocaleExplicit: false,
-    });
+function pruneExpiredSessions(now = Date.now()) {
+  for (const [id, endedAt] of endedSessions.entries()) {
+    if (now - endedAt >= ENDED_TOMBSTONE_TTL_MS) {
+      endedSessions.delete(id);
+    }
   }
-  return sessions.get(sessionId);
+  while (endedSessions.size > MAX_ENDED_TOMBSTONES) {
+    const oldestKey = endedSessions.keys().next().value;
+    if (oldestKey === undefined) break;
+    endedSessions.delete(oldestKey);
+  }
+
+  for (const [id, session] of sessions.entries()) {
+    // Never expire an active session with live connected SSE subscribers
+    if (session.subscribers.size > 0 && !session.ended) {
+      session.lastActivityAt = now;
+      continue;
+    }
+    if (now - session.lastActivityAt >= IDLE_TTL_MS) {
+      session.messages = [];
+      session.seenClientMessageIds.clear();
+      sessions.delete(id);
+    }
+  }
+}
+
+function evictOldestIdleSessionIfFull() {
+  if (sessions.size < MAX_SESSIONS) return true;
+  pruneExpiredSessions();
+  if (sessions.size < MAX_SESSIONS) return true;
+
+  let oldestIdleId = null;
+  let oldestActivity = Infinity;
+  for (const [id, session] of sessions.entries()) {
+    if (session.subscribers.size === 0 && session.lastActivityAt < oldestActivity) {
+      oldestActivity = session.lastActivityAt;
+      oldestIdleId = id;
+    }
+  }
+  if (oldestIdleId) {
+    const target = sessions.get(oldestIdleId);
+    if (target) {
+      target.messages = [];
+      target.seenClientMessageIds.clear();
+    }
+    sessions.delete(oldestIdleId);
+    return true;
+  }
+  // All sessions currently have active subscribers; do not evict an active conversation.
+  return false;
+}
+
+const sweepIntervalMs = Math.min(60_000, Math.max(500, Math.floor(IDLE_TTL_MS / 2)));
+const sweepTimer = setInterval(() => pruneExpiredSessions(), sweepIntervalMs);
+sweepTimer.unref?.();
+
+function getOrCreateSession(sessionId) {
+  pruneExpiredSessions();
+  if (endedSessions.has(sessionId)) {
+    return null;
+  }
+  const existing = sessions.get(sessionId);
+  if (existing) {
+    existing.lastActivityAt = Date.now();
+    return existing;
+  }
+  if (!evictOldestIdleSessionIfFull()) {
+    return 'FULL';
+  }
+  const now = Date.now();
+  const created = {
+    id: sessionId,
+    generation: 1,
+    createdAt: now,
+    lastActivityAt: now,
+    ended: false,
+    messages: [],
+    seenClientMessageIds: new Map(),
+    subscribers: new Set(),
+    visitorLocale: 'en',
+    visitorLocaleExplicit: false,
+  };
+  sessions.set(sessionId, created);
+  return created;
+}
+
+function endAndEraseSession(sessionId) {
+  const now = Date.now();
+  const existing = sessions.get(sessionId);
+  endedSessions.set(sessionId, now);
+  if (!existing) return;
+
+  existing.ended = true;
+  existing.generation += 1;
+  existing.messages = [];
+  existing.seenClientMessageIds.clear();
+  broadcast(existing, 'reset', { sessionId: existing.id, ended: true });
+
+  for (const subscriber of existing.subscribers) {
+    try {
+      subscriber.end();
+    } catch {
+      // Ignore already-closed subscriber sockets
+    }
+  }
+  existing.subscribers.clear();
+  sessions.delete(sessionId);
 }
 
 function formatTimestamp(locale) {
@@ -135,7 +251,17 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    sendJson(res, 200, { ok: true, sessions: sessions.size });
+    pruneExpiredSessions();
+    sendJson(res, 200, {
+      ok: true,
+      sessions: sessions.size,
+      endedTombstones: endedSessions.size,
+      limits: {
+        maxSessions: MAX_SESSIONS,
+        maxMessagesPerSession: MAX_MESSAGES_PER_SESSION,
+        idleTtlMs: IDLE_TTL_MS,
+      },
+    });
     return;
   }
 
@@ -156,7 +282,42 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // Clear and end conversation immediately (idempotent, erases messages & blocks stale writes)
+  if (req.method === 'DELETE' && resource === 'messages') {
+    endAndEraseSession(sessionId);
+    sendJson(res, 200, { ok: true, sessionId, ended: true });
+    return;
+  }
+
+  // Ended sessions cannot be recreated by stale async operations
+  pruneExpiredSessions();
+  if (endedSessions.has(sessionId)) {
+    if (req.method === 'GET' && resource === 'messages') {
+      sendJson(res, 200, { sessionId, messages: [], ended: true });
+      return;
+    }
+    sendJson(res, 410, {
+      error: 'This conversation was cleared and ended. Start a new session to continue.',
+      code: 'session_ended',
+    });
+    return;
+  }
+
   const session = getOrCreateSession(sessionId);
+  if (session === null) {
+    sendJson(res, 410, {
+      error: 'This conversation was cleared and ended. Start a new session to continue.',
+      code: 'session_ended',
+    });
+    return;
+  }
+  if (session === 'FULL') {
+    sendJson(res, 503, {
+      error: 'Relay session capacity reached. Please try again shortly.',
+      code: 'relay_capacity',
+    });
+    return;
+  }
 
   // SSE live subscription for a session
   if (req.method === 'GET' && resource === 'events') {
@@ -169,13 +330,20 @@ async function handleRequest(req, res) {
     });
 
     session.subscribers.add(res);
+    session.lastActivityAt = Date.now();
     writeSseEvent(res, 'snapshot', {
       sessionId: session.id,
       messages: session.messages,
     });
 
     const keepalive = setInterval(() => {
+      if (session.ended) {
+        clearInterval(keepalive);
+        session.subscribers.delete(res);
+        return;
+      }
       try {
+        session.lastActivityAt = Date.now();
         res.write(': keepalive\n\n');
       } catch {
         clearInterval(keepalive);
@@ -186,21 +354,25 @@ async function handleRequest(req, res) {
     req.on('close', () => {
       clearInterval(keepalive);
       session.subscribers.delete(res);
+      session.lastActivityAt = Date.now();
     });
     return;
   }
 
   // Fetch current in-memory conversation for a session
   if (req.method === 'GET' && resource === 'messages') {
+    session.lastActivityAt = Date.now();
     sendJson(res, 200, {
       sessionId: session.id,
       messages: session.messages,
+      ended: false,
     });
     return;
   }
 
   // Visitor tells the relay which language they are reading in
   if (req.method === 'POST' && resource === 'visitor-locale') {
+    const reqGeneration = session.generation;
     let body;
     try {
       body = await readJsonBody(req);
@@ -208,6 +380,18 @@ async function handleRequest(req, res) {
       sendJson(res, 400, { error: err.message });
       return;
     }
+    if (
+      endedSessions.has(sessionId) ||
+      sessions.get(sessionId) !== session ||
+      session.generation !== reqGeneration
+    ) {
+      sendJson(res, 410, {
+        error: 'This conversation was cleared and ended.',
+        code: 'session_ended',
+      });
+      return;
+    }
+    session.lastActivityAt = Date.now();
     session.visitorLocale = body.locale === 'hi' ? 'hi' : 'en';
     session.visitorLocaleExplicit = true;
     sendJson(res, 200, { ok: true, visitorLocale: session.visitorLocale });
@@ -216,11 +400,24 @@ async function handleRequest(req, res) {
 
   // Store a confirmed visitor message or worker reply (idempotent by clientMessageId)
   if (req.method === 'POST' && resource === 'messages') {
+    const reqGeneration = session.generation;
     let body;
     try {
       body = await readJsonBody(req);
     } catch (err) {
       sendJson(res, 400, { error: err.message });
+      return;
+    }
+
+    if (
+      endedSessions.has(sessionId) ||
+      sessions.get(sessionId) !== session ||
+      session.generation !== reqGeneration
+    ) {
+      sendJson(res, 410, {
+        error: 'This conversation was cleared and ended.',
+        code: 'session_ended',
+      });
       return;
     }
 
@@ -262,6 +459,19 @@ async function handleRequest(req, res) {
       sender === 'visitor' ? WORKER_LOCALE : session.visitorLocale;
     const translation = await translateMessage(text, sourceLocale, targetLocale);
 
+    // Guard: if the session was cleared/ended while awaiting translation, drop this stale write
+    if (
+      endedSessions.has(sessionId) ||
+      sessions.get(sessionId) !== session ||
+      session.generation !== reqGeneration
+    ) {
+      sendJson(res, 410, {
+        error: 'This conversation was cleared and ended before this message was stored.',
+        code: 'session_ended',
+      });
+      return;
+    }
+
     // A retry may have arrived while we were translating
     if (clientMessageId && session.seenClientMessageIds.has(clientMessageId)) {
       const existing = session.seenClientMessageIds.get(clientMessageId);
@@ -289,9 +499,18 @@ async function handleRequest(req, res) {
       isSimulated: false,
     };
 
+    session.lastActivityAt = Date.now();
     session.messages.push(stored);
     if (clientMessageId) {
       session.seenClientMessageIds.set(clientMessageId, stored);
+    }
+
+    // Enforce bounded per-session message retention
+    while (session.messages.length > MAX_MESSAGES_PER_SESSION) {
+      const removed = session.messages.shift();
+      if (removed?.clientMessageId) {
+        session.seenClientMessageIds.delete(removed.clientMessageId);
+      }
     }
 
     broadcast(session, 'message', { sessionId: session.id, message: stored });
@@ -301,15 +520,6 @@ async function handleRequest(req, res) {
       duplicate: false,
       receiptAt,
     });
-    return;
-  }
-
-  // Clear in-memory conversation for a session
-  if (req.method === 'DELETE' && resource === 'messages') {
-    session.messages = [];
-    session.seenClientMessageIds.clear();
-    broadcast(session, 'reset', { sessionId: session.id });
-    sendJson(res, 200, { ok: true, sessionId: session.id });
     return;
   }
 
