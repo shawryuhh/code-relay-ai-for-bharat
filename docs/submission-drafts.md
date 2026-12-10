@@ -1,90 +1,65 @@
-# Project Unheard submission drafts
+# Project Unheard submission draft
 
 AI for Bharat · Web2 · Governance & Public Services
 
-Baseline: `feat/live-relay` at `994dafa`. The demo below uses a fictional support-centre visit. The event’s official Agent Card format and judging rubric still need to be checked against the submission portal.
+Technical reference: [integration PR #1](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/1) at `3d6afd7`. The PR targets `main` and was open at this review. The demo uses a fictional support-centre visit.
 
-Prototype check on 7 December: the shared live-relay branch still uses simulated camera recognition and passes messages through unchanged. The separate `feat/isl-camera` branch builds and adds MediaPipe hand tracking and an open-hand versus fist practice classifier. The practice prediction does not open a visitor draft. The shared repository did not show a translation branch or pull request.
+## Pitch deck guide
 
-## Pitch deck draft
-
-| Slide | On-slide copy | Visual or speaker cue |
+| Slide | Audience takeaway | Presenter cue |
 | --- | --- | --- |
-| 1. Project Unheard | An accessible way to ask for help at a support centre. | Show the visitor and support-worker screens side by side. |
-| 2. The first request can be the hardest | A Deaf visitor wants to speak privately. The worker may not know Indian Sign Language, and an interpreter may be unavailable. | Show the fictional scenario and its first communication barrier. |
-| 3. The visitor decides what to share | Choose a quick message or type. Review and edit it. Send when ready. Read the worker’s reply. | Show the editable draft immediately before Send, then the live worker thread. |
-| 4. What the prototype does today | Live two-way relay. English and Hindi visitor interface. Text and visual prompts. A simulated camera fallback. | Run the private-conversation request, then show the fallback to text or prompts. |
-| 5. Where AI fits | In progress: English ↔ Hindi message translation and an experiment with a small set of reviewed individual ISL signs. | Explain original-text recovery, editable sign suggestions, and the option to ask for human help. |
-| 6. What we are testing | Can a visitor send only what they intend, understand a reply, and continue when the camera is uncertain? | Show verified demo checks and mark language feedback and ISL review as pending until recorded. |
+| 1. Project Unheard | An accessible way to ask for help at a support centre. | Introduce the visitor and worker roles. |
+| 2. A visitor needs to speak in private | A Deaf visitor needs to ask for a private conversation before explaining why she came. | Introduce the fictional scenario. |
+| 3. The visitor decides what to send | A typed message, quick card, or supported sign suggestion opens a review step. | Show that the worker thread stays empty until Send. |
+| 4. Live demo in two scenes | The Hindi–English exchange keeps the original text. A sign suggestion goes through editable review. | Show the private request first. Use a rehearsed clip for the sign scene and show the text or card fallback. |
+| 5. Translation and recognition limits | The phrasebook works offline. The experimental ISL recognizer has a fixed vocabulary of 263 isolated words. | Explain original delivery on translation failure, uncertainty and the interpreter request. |
+| 6. What we need to verify before recording | The integrated flow has been tested. The team still needs to confirm the clip and rehearse the recording. | Keep setup and review details in the speaker notes. |
 
 ## Agent Card draft
 
-| Field | Draft |
+| Field | Description |
 | --- | --- |
-| Name and purpose | Project Unheard helps a visitor and a support worker exchange messages during a fictional support-centre visit. |
-| Intended users | Visitors who face communication barriers, with a Deaf visitor as the first prototype journey, and support workers responding at a separate desk. |
-| Inputs and outputs | Live baseline accepts typed text and preset visual prompts, then delivers confirmed text to the worker and returns the worker’s typed reply. Visitor controls and prompts are available in English and Hindi. |
-| AI scope | Bidirectional message translation and a limited ISL experiment are planned integrations. Translation provider, supported signs, review outcomes and model evaluation are pending. Reviewed ISL response videos are optional future work. |
-| User confirmation | Selecting a prompt opens an editable visitor draft. The draft reaches the desk only after Send. A recognized sign should follow that same review path once integrated. |
-| Uncertainty and human assistance | The camera simulation says it could not recognize the sign and offers visual prompts or text. A visitor can choose an interpreter-request prompt; this sends a request to the worker. Translation failure should keep the original text visible and label the failure. |
-| Session data | The current relay holds confirmed messages in server memory by session code. “Start fresh” requests a session reset. This is a local demo for fictional messages. Participant authentication, production data handling and saved-summary consent are outside the demonstrated flow. |
-| Limitations | The current camera is simulated. The live relay passes original text through. The ISL experiment will support only the individual signs the team can implement and review. Qualified interpreters remain essential for open-ended signing. |
-| Evidence to attach | Baseline smoke checks, reviewed English/Hindi wording, reviewed sign inventory and post-integration acceptance checks. Record dates, reviewer roles, adjustments and unresolved items. |
+| Name and purpose | Project Unheard helps visitors and support workers communicate at a support centre. The demonstration follows a Deaf visitor asking to speak in private. |
+| Intended users | Visitors who face communication barriers and support workers using a separate desk screen. The tested scenario uses fictional messages in a prototype. |
+| Inputs and outputs | Visitors can type, choose a visual card, or opt in to experimental local sign recognition. The support worker receives a confirmed message and can reply from the worker screen. The visitor interface supports English and Hindi. |
+| English–Hindi translation | The relay uses a built-in phrasebook for matched phrases by default. It detects Hindi typed in the English visitor interface and translates worker replies into the visitor’s selected language when a match exists. Both screens retain the original text. An external provider requires explicit configuration and receives the message text. |
+| ISL recognition | The optional localhost recognizer uses AI4Bharat INCLUDE and MediaPipe. Its fixed vocabulary covers 263 isolated words. It has no continuous-sign or open-vocabulary mode. Tracking, motion and uncertainty checks can decline a clip. The model can still suggest the wrong word. |
+| Human confirmation and assistance | A selected sign suggestion opens an editable draft. The relay only sends a visitor message after explicit confirmation. Text and quick cards remain available when recognition is uncertain, unavailable or unsuitable. A quick card can request an interpreter from the support worker. |
+| Translation failure | The relay delivers the original text with a visible translation notice. The worker can seek clarification or arrange interpreter assistance. |
+| Session and media handling | The localhost relay holds confirmed messages in memory by session code. Start fresh requests a session reset. With local sign recognition enabled, the local service clears its temporary clip files after processing. Broader consent and deletion controls are outside this demonstration. |
+| Evaluation and limits | The integration PR reports both production builds passing and browser checks for sign suggestion, edit and send, the bilingual exchange, and failure recovery. On the reported held-out set, the recognizer gave a suggestion for 5 of 10 clips and got 4 of those 5 suggestions right. These are small-sample clip results. |
+| Pending sign-off | Confirm the demo clip and expected word with Sakshi. Get a fluent Hindi speaker’s feedback on the final exchange. Align the Agent Card fields and recording length with the event’s official requirements. |
 
-## Demo script
+## 90-second demo script
 
-Allow roughly 90 seconds. Start the relay and app in separate terminals using `npm run relay` and `npm run dev`. Open `/?session=demo-private` and `/worker?session=demo-private` on the same app origin and confirm the same session badge is visible. Use fictional text.
+Prepare the integration PR locally. Start the offline relay with `npm run relay` and the UI with `npm run dev`. For the sign scene, follow the [local INCLUDE setup](https://github.com/shawryuhh/code-relay-ai-for-bharat/blob/3d6afd71fc43ee260578efe44ebc32db36b769e9/server/include_isl/README.md) in `server/include_isl/README.md`, start the local recognizer, and enable `VITE_INCLUDE_LOCAL=true` for Vite before rehearsal. Open `/?session=demo-private` and `/worker?session=demo-private` on the same app origin with a fresh, matching session code. Have a short, permission-cleared clip ready once Sakshi confirms the word and expected result.
 
 | Time | On screen | Narration |
 | --- | --- | --- |
-| 0:00–0:12 | Show the visitor screen and the worker desk. | “A Deaf visitor at a support centre wants to ask to speak with a worker without her companion present.” |
-| 0:12–0:35 | Select **I’d like to speak with you alone**. On **Review your message**, edit the draft to “I’d like to speak with you in private.” Show the empty worker thread, then select **Send message**. | “She can choose a visual prompt and change the wording. The worker sees it only when she presses Send.” |
-| 0:35–0:55 | On the worker desk, enter “Of course. Can we talk in a separate room?” and select **Send reply**. Show the reply arriving on the visitor’s screen. | “The worker can reply directly, and the visitor can decide what she wants to say next.” |
-| 0:55–1:18 | On the visitor screen, select **Sign camera · Demo**, then **Run camera demo**. Show the uncertainty message. Choose **Choose visual prompts** and return to the prompt cards. | “This simulates an uncertain sign result. Nothing is shared, and the visitor can continue with a visual prompt or text.” |
-| 1:18–1:30 | Return to both screens. | “The next integration is a Hindi–English exchange and a small set of reviewed ISL signs that open as editable drafts.” |
+| 0:00–0:10 | Show the visitor and worker tabs. | “A Deaf visitor at a support centre wants to ask to speak with a worker without her companion present.” |
+| 0:10–0:33 | In the visitor tab, switch to **हिन्दी**. Type “मुझे आपसे अकेले में बात करनी है।” and open review. Show the worker thread before pressing **Send**, then send. Show “I need to speak with you alone.” beside the original Hindi. | “She reviews the request before sending. The worker sees it in English and can still see her original.” |
+| 0:33–0:51 | In the worker tab, type “Would you like me to arrange a private conversation?” and send. On the visitor screen, show “क्या मैं आपके लिए निजी बातचीत की व्यवस्था करूँ?” and the original English. | “The reply appears in Hindi. This exchange uses the offline phrasebook.” |
+| 0:51–1:18 | Open sign recognition and use the rehearsed clip. If it returns the expected word, select the suggestion and show the editable draft. Leave the draft unsubmitted. | “The experimental recognizer suggests a word from a fixed vocabulary of 263 isolated words. She can check and edit the suggestion before she sends it.” |
+| 1:18–1:30 | Return to the camera options or show the camera fallback and select **Choose a card** or **Type a message**. | “If the camera is uncertain, she can keep going with a quick card or text, and she can use a card to ask for an interpreter.” |
 
-Once the Hindi round trip passes, run scene one in Hindi with the wording below and retain English on the worker desk. When actual recognition is integrated, replace the simulated scene only if the reviewed-sign and uncertain-result paths both pass in rehearsal.
+If the confirmed clip or local service is unavailable, show the camera fallback and say which path you are demonstrating. For an optional translation-failure rehearsal, stop the normal relay, start `npm run relay:translation-fail`, and repeat the Hindi send in a fresh session. Check that the original arrives and the translation notice appears. Keep this check outside the 90-second recording unless the rubric asks for it.
 
 ## English and Hindi wording review
 
-The Hindi wording is a draft for fluent-speaker review. The shipped Hindi private prompt currently reads “मैं आपसे अकेले बात करना चाहता/चाहती हूँ”. The proposed draft avoids a gendered form. Use the existing wording in the UI where applicable and enter the draft text for the translation fixture.
+These exact phrases are supported by the offline phrasebook in the integration commit. The two lines still need fluent-speaker feedback before the team records.
 
-| Placement | English | Hindi draft |
+| Placement | English | Hindi |
 | --- | --- | --- |
-| Visitor’s private request | I’d like to speak with you in private. | मुझे आपसे अकेले में बात करनी है। |
-| Worker’s reply | Of course. Can we talk in a separate room? | ज़रूर। क्या हम किसी अलग कमरे में बात करें? |
-| Camera fallback | We couldn’t recognize that sign. Nothing was sent. | हम उस संकेत को पहचान नहीं सके। कुछ भी भेजा नहीं गया। |
-| Quick-message option on camera fallback | Choose a quick message | त्वरित संदेश चुनें |
+| Visitor’s private request | I need to speak with you alone. | मुझे आपसे अकेले में बात करनी है। |
+| Worker’s reply | Would you like me to arrange a private conversation? | क्या मैं आपके लिए निजी बातचीत की व्यवस्था करूँ? |
 
-“त्वरित संदेश चुनें” is proposed to match the current Hindi **त्वरित संदेश** entry point. Ask reviewers whether **त्वरित संदेश** or a plainer label is easier to understand. Ask a Deaf reviewer where they expect the private request to appear, what they would want visible with someone nearby, and whether either fallback is easy to find. Record feedback with permission and use the fictional journey for the walkthrough.
+Ask the reviewer whether both lines sound respectful and clear in this setting. Ask a Deaf reviewer where they would expect to find the private request, what they would want visible if someone is standing nearby, and whether they can find the text and card alternatives. For the sign review, record the intended meaning, expected label and feedback from a fluent ISL user or qualified interpreter. Use fictional messages and obtain permission before sharing a clip.
 
-For sign review, ask Sakshi for each candidate’s intended meaning, an example or capture, and known limitations. Ask a fluent ISL user or qualified interpreter to check the intended meaning, natural form, and visually similar signs. Record which candidates can be demonstrated, who reviewed them by role, any limits on recording or reuse, and what remains pending. Keep reviewer videos out of the repository unless the team has explicit permission to share them there.
+## Rehearsal and submission checklist
 
-## Baseline verification
-
-The production build passed. In a local two-tab Chromium run at the baseline commit, the worker received the edited English request only after Send and the visitor received the typed reply. The same run checked that the Hindi interface accepted a Hindi request and that the Hindi request and English reply crossed unchanged. Simulated camera uncertainty sent no message and exposed both fallback paths. A separate standalone mock run confirmed that a first-send failure preserved the edited draft and that retry succeeded. Live retry deduplication, actual recognition, and translated display remain rehearsal checks.
-
-## Integration acceptance checks
-
-| Owner | Check | Pass condition |
+| Owner | Check | Status |
 | --- | --- | --- |
-| Amulya | Hindi request → English worker view → English reply → Hindi visitor view | Both meanings survive translation. The original is available on each side. A simulated translation failure shows the original and a clear status. |
-| Sakshi | Reviewed sign, uncertain result, and camera unavailable | A supported suggestion opens an editable draft. Uncertainty or unavailable camera leaves text and quick messages accessible. Neither path sends a message without confirmation. |
-| Shaurya and Aanya | Final two-tab rehearsal, including retry | Only confirmed text appears on the worker screen. The Hindi reply and original-text failure behavior match the test fixture. Camera fallback leaves the thread unchanged. A retry does not create a second copy. |
-| Aanya | Submission review | Capture the approved wording, reviewed signs, test evidence, and official rubric or Agent Card fields before recording and submitting. |
-
-## Aanya’s rehearsal and review checklist
-
-- [ ] **Wording.** Give the two lines in the wording table to a fluent Hindi speaker. Record approved wording or suggested edits. Ask whether the private request feels appropriate if someone is standing nearby.
-- [ ] **Sign review.** Get the label, intended meaning, and branch from Sakshi. Have a fluent ISL user or qualified interpreter check each candidate. Record which signs can be demonstrated, and keep any recordings private unless the reviewer agrees to share them.
-- [ ] **Dry run with Shaurya.** Play the visitor while Shaurya plays the worker. Follow the 90-second script in English. Show the draft before Send, the reply, and the simulated camera fallback. Keep this recording option ready.
-- [ ] **Retest after integration.** Use Amulya’s branch or PR to check the Hindi request and reply, then force a translation failure and check that the original is visible. Test a reviewed sign as an editable draft and verify that uncertainty returns to text or quick messages. Record results before including either integration in the pitch.
-- [ ] **Final submission.** Compare the Agent Card and deck with the official event template, confirm recording length, and add only outcomes the team can demonstrate.
-
-| Review or test | Result | Evidence to record |
-| --- | --- | --- |
-| Hindi wording | Pending reviewer feedback | Date and final approved lines |
-| ISL shortlist | Pending candidate list and review | Date, approved label and meaning, and recording permissions |
-| English exchange and simulated fallback | Passed local smoke checks; team rehearsal pending | Baseline commit and rehearsal date |
-| Hindi translation and original-text fallback | Pending integration | Branch or PR and pass/fail for each direction and failure |
-| Recognized sign to editable draft | Pending integration | Reviewed sign, branch or PR, and pass/fail |
+| Shaurya and Aanya | Run the complete script on the recording machine with both tabs in the same session. Check that the draft stays private until Send and both translations retain their originals. | The PR reports the integrated flow passed. The timed team rehearsal is pending. |
+| Amulya and Aanya | Confirm both exact lines in offline mode. Force translation failure and check that the original arrives with a separate notice. | The phrasebook lines were checked directly. The PR reports the original-text fallback passed in the browser. |
+| Sakshi and Aanya | Select a reliable demo clip and expected word. Rehearse the editable draft and the text or card fallback. | The PR reports the sign-to-draft and fallback tests passed. The recording clip and review are pending. |
+| Aanya | Compare the pitch deck and Agent Card to the official rubric, confirm recording length, and incorporate final language and sign feedback. | Pending. |
