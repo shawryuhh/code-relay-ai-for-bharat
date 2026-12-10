@@ -2,11 +2,32 @@
 
 **Code Relay 5.0 — AI for Bharat | Governance & Public Services**
 
+> **Live Public Prototype:** **[https://unheard-demo.onrender.com](https://unheard-demo.onrender.com)**
+> Deployed on Render Free (`$0`) from [`feat/public-demo-deploy`](https://github.com/shawryuhh/code-relay-ai-for-bharat/tree/feat/public-demo-deploy) (live runtime verified at commit `638c620` across all 15 verification areas).
+
 Project Unheard is a calm, accessible web communication prototype that helps Deaf and hard-of-hearing visitors communicate directly with frontline support workers at public service desks (such as citizen service centres, municipal offices, welfare counters, and clinics) without relying on an accompanying third party to speak on their behalf.
 
-- **Live Public Prototype (Core App):** [https://unheard-demo.onrender.com](https://unheard-demo.onrender.com) *(verified live on Render Free)*
 - **Local Experimental ISL Recognizer Docs:** [`server/include_isl/README.md`](server/include_isl/README.md)
 - **Public Deployment Guide:** [`docs/DEPLOY_RENDER.md`](https://github.com/shawryuhh/code-relay-ai-for-bharat/blob/feat/public-demo-deploy/docs/DEPLOY_RENDER.md)
+
+---
+
+## Quick Demo for Judges
+
+> **Cold-start note:** The live prototype runs on Render Free (`$0`) and spins down after ~15 minutes of inactivity. The first request after idle may take approximately **30–50 seconds** to wake up (starting with fresh empty RAM).
+
+1. **Open the public prototype:** [https://unheard-demo.onrender.com](https://unheard-demo.onrender.com)
+2. **Click `New random session`** in the footer to mint a private, in-memory paired session.
+3. **Click `Copy desk link`** in the footer.
+4. **Open the copied link in a second browser tab** (or on a second device) to open the paired **Support Worker Desk** (`/worker`).
+5. **Exchange fictional messages only** using the visitor and worker interfaces:
+   - Switch the Visitor tab to **हिन्दी**, type `मुझे आपसे अकेले में बात करनी है।`, review, and send → Worker desk shows `I need to speak with you alone.` alongside the original Hindi.
+   - Reply `Of course. Can we talk in a separate room?` from the Worker desk → Visitor sees `ज़रूर। क्या हम किसी अलग कमरे में बात करें?` alongside the original English.
+   - Send any unlisted phrase to verify offline phrasebook fallback (original text delivered intact with a clear translation-unavailable notice).
+   - Open **Sign camera** to inspect explicit privacy consent, **client-side browser hand tracking** over HTTPS, and instant consent withdrawal.
+   - Click **Clear & end conversation** on either screen to erase the session from both tabs and server RAM immediately.
+
+*Scope note: The hosted prototype runs **on-device browser hand-landmark tracking only** (no sign-word classification). Actual 263-word **local INCLUDE ISL inference** runs locally with `VITE_INCLUDE_LOCAL=true` and is demonstrated in the recorded video.*
 
 ---
 
@@ -41,18 +62,19 @@ Project Unheard is built for two primary users working across separate screens:
 | Visitor (`/`), Worker (`/worker`), Practice (`/practice`) | Live over HTTPS (Render Free, `$0`) | Live on `http://127.0.0.1:4173` |
 | Two-way SSE relay & offline Hindi–English phrasebook | Live (`RELAY_PUBLIC_MODE=1`, offline enforced) | Live (`TRANSLATION_PROVIDER=none` default) |
 | Server-minted `#token=` + `HttpOnly` cookie pairing | Enabled (rejects predictable codes like `desk-1` with `403`) | Random `u-xxxx-xxxx-xxxx` session codes (or API-minted) |
-| Browser MediaPipe hand-tracking preview & consent gate | Live over HTTPS | Live locally |
+| Browser MediaPipe hand-tracking preview & consent gate | Live over HTTPS (**browser hand-landmark tracking only**, no sign-word classification) | Live locally |
 | Real INCLUDE 263-word Python inference | **Not hosted** (honestly labeled in UI; demonstrated in recorded video) | **Live locally** on `http://127.0.0.1:8791` |
 | Simulated recognition presented as AI inference | **Never** (removed; honest hosted notice shown instead) | **Never** (real local model only) |
 
 **Why Python INCLUDE recognition is not hosted on Render Free:** Running MediaPipe Holistic + NumPy/SciPy + the `196.3 MiB` `augs_transformer.pth` checkpoint requires `> 900 MB` RAM and `~6.5–10 s` of CPU time per clip, exceeding Render Free's `512 MB` RAM limit and shared CPU budget. Rather than faking AI inference or adding paid cloud infrastructure, the hosted prototype delivers the complete core communication, translation, privacy, and browser hand-tracking experience while keeping real INCLUDE inference reproducible locally.
 
-### Quick Judge Pairing on the Public URL
-1. Open **[https://unheard-demo.onrender.com/](https://unheard-demo.onrender.com/)** in Tab 1 *(allow 30–50 s if the Render Free instance is waking from idle)*.
-2. Click **New random session** in the footer, then click **Copy desk link**.
-3. Paste the copied link into Tab 2 (or a second device) to open the paired **Support Worker Desk**.
-4. Test with **fictional messages only** (e.g. switch Tab 1 to **हिन्दी** and send `मुझे आपसे अकेले में बात करनी है।`, then reply `Of course. Can we talk in a separate room?` in Tab 2).
-5. Click **Clear & end conversation** on either screen to erase the session immediately.
+### Hosted Security Controls & Branch Scope
+
+- **Branch alignment:** `main` contains the merged core application, offline translation, privacy lifecycle controls, `/practice` mode, and opt-in local INCLUDE recognizer. `feat/public-demo-deploy` layers the single-origin Render Free hardening (`render.yaml`, `docs/DEPLOY_RENDER.md`, `RELAY_PUBLIC_MODE=1`, `VITE_PUBLIC_DEMO=true`) currently serving `https://unheard-demo.onrender.com` (verified at `638c620`).
+- **Hosted session capability tokens:** In public mode, sessions can only be created via `POST /api/sessions`, which mints a random `u-xxxx-xxxx-xxxx` code paired with a 128-bit `accessToken`. Pairing links pass the token in the `#token=` URL fragment (never sent in HTTP requests or access logs), scrub it immediately from the address bar via `history.replaceState()`, and exchange `X-Session-Token` via `POST /api/sessions/:id/auth` for a path-scoped `HttpOnly; SameSite=Strict; Secure` cookie for SSE. Any `/api/sessions/*` request containing `?token=` is rejected with `400 query_token_forbidden`, and predictable/unauthorized codes (such as `desk-1`) are rejected with `403`.
+- **HTTPS, security headers & trusted proxy limits:** Served over single-origin HTTPS with `Strict-Transport-Security`, HTML `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` (+ `<meta name="referrer" content="no-referrer">`), `Permissions-Policy: camera=(self), microphone=(), geolocation=()`, `Cross-Origin-Opener-Policy: same-origin`, no wildcard CORS, cross-origin `POST`/`DELETE` rejection (`403`), Render trusted-proxy extraction (`CF-Connecting-IP` + right-indexed `X-Forwarded-For`, ignoring client-spoofable `True-Client-IP`), and per-IP + IP-independent global rate limits.
+- **Enforced offline phrasebook-only translation:** `RELAY_PUBLIC_MODE=1` hard-forces `TRANSLATION_PROVIDER=none` inside `server/translation.mjs` regardless of environment variables or CLI flags (`0` outbound translation calls).
+- **Remaining hosted security limitations:** Pairing links are bearer capabilities (not production staff authentication or RBAC); the copied link exists in whichever clipboard/chat channel is used to share it and briefly in the initial tab URL before JS executes `history.replaceState()`; tokens stay in tab-scoped `sessionStorage` until Clear & end or tab close; UI fonts and camera-only MediaPipe WASM load from public CDNs; and volatile RAM clears on Render Free spin-down. Use **fictional information only**.
 
 ---
 
