@@ -44,7 +44,12 @@ Verify the checksum before running the service:
 # Must equal: 13fc65e0a4c15baff3285b533fc90299a44546f41b548531dfe7494a636b3215
 ```
 
-**macOS / Linux:**
+**macOS:**
+```bash
+shasum -a 256 ./augs_transformer.pth
+```
+
+**Linux:**
 ```bash
 sha256sum ./augs_transformer.pth
 ```
@@ -245,11 +250,11 @@ Unheard is privacy-preserving by default:
 
 1. **Start all three local services** (INCLUDE on `8791`, relay on `8787` in default offline mode, Vite preview built with `VITE_INCLUDE_LOCAL=true` on `4173`).
 2. **Confirm health:** Open `http://127.0.0.1:4173/api/health` and `http://127.0.0.1:4173/include-local/health` — both should report `ok: true`.
-3. **Open two browser tabs** with a fresh shared session code (e.g. `demo-1`):
-   - Visitor: `http://127.0.0.1:4173/?session=demo-1`
-   - Support Worker Desk: `http://127.0.0.1:4173/worker?session=demo-1`
+3. **Open two browser tabs** with a fresh cryptographically random session code (click **New random session** → **Copy desk link**, or use the URLs printed by `scripts/start-demo.ps1`):
+   - Visitor: `http://127.0.0.1:4173/?session=u-xxxx-xxxx-xxxx`
+   - Support Worker Desk: `http://127.0.0.1:4173/worker?session=u-xxxx-xxxx-xxxx`
 4. **Demonstrate the human-in-the-loop sign flow (Visitor tab):**
-   - Select **Sign camera** -> **Start camera** (or **Upload a short video** using a verified INCLUDE clip such as `hello` or `thank you`).
+   - Select **Sign camera** -> check the **Privacy & camera consent** box -> **Start camera** (or **Upload a short video** using a verified INCLUDE clip such as `MVI_9289.MOV` (`loud`), `hello`, or `thank you`).
    - Record one isolated sign (up to ~6 seconds) and click **Stop & recognize**.
    - Review the returned top-3 word suggestions (or abstention notice if no sign / frozen frame was recorded).
    - Select a suggestion -> verify it opens the **Review your message** screen as an editable draft (**nothing is sent automatically**).
