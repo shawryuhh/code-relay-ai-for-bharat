@@ -3,6 +3,7 @@
 **Code Relay 5.0 — AI for Bharat | Governance & Public Services**
 
 > **Live Public Prototype:** **[https://unheard-demo.onrender.com](https://unheard-demo.onrender.com)**
+> **Demo Video:** [Watch Project Unheard on YouTube](https://youtu.be/KDHx3k6bdCA?si=EtTp9-z2BlH66C44)
 > Deployed on Render Free (`$0`) from [`feat/public-demo-deploy`](https://github.com/shawryuhh/code-relay-ai-for-bharat/tree/feat/public-demo-deploy) (merged into `main` via [PR #2](https://github.com/shawryuhh/code-relay-ai-for-bharat/pull/2); live runtime verified across all 15 areas).
 
 Project Unheard is a calm, accessible web communication prototype that helps Deaf and hard-of-hearing visitors communicate directly with frontline support workers at public service desks (such as citizen service centres, municipal offices, welfare counters, and clinics) without relying on an accompanying third party to speak on their behalf.
